@@ -92,6 +92,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
@@ -850,10 +851,13 @@ fun BottomSheetPlayer(
     // Position update - handles local playback and Together guest
     // When casting, we use castPosition directly to avoid sync issues
     // Use isPlaying instead of playbackState to ensure continuous updates during playback
-    LaunchedEffect(isPlaying, isCasting) {
+    val isSheetCollapsed = state.isCollapsed
+    LaunchedEffect(isPlaying, isCasting, isSheetCollapsed) {
         if (!isCasting && isPlaying) {
+            // The mini player only shows a thin progress line, so it does not need the full player's rate.
+            val pollIntervalMs = if (isSheetCollapsed) 1_000L else 100L
             while (isActive) {
-                delay(100) // Update more frequently for smoother progress bar
+                delay(pollIntervalMs)
                 if (sliderPosition == null) { // Only update if user isn't dragging
                     if (playerConnection.isTogetherGuest) {
                         position = playerConnection.getTogetherCurrentPosition()
@@ -956,7 +960,7 @@ fun BottomSheetPlayer(
             }
         }
 
-    val backgroundAlpha = state.progress.coerceIn(0f, 1f)
+    val backgroundAlphaModifier = Modifier.graphicsLayer { alpha = state.progress.coerceIn(0f, 1f) }
 
     BottomSheet(
         state = state,
@@ -968,12 +972,14 @@ fun BottomSheetPlayer(
                         .fillMaxSize()
                         .background(bottomSheetBackgroundColor),
             ) {
+                // BottomSheet fades this layer to zero while collapsed, so the blurred artwork would be drawn for nothing.
+                if (isSheetCollapsed) return@Box
                 if (isLyricsThumbnailBg) {
                     LyricsThumbnailBackground(
                         thumbnailUrl = mediaMetadata?.thumbnailUrl,
                         gradientColors = gradientColors,
                         disableBlur = disableBlur,
-                        modifier = Modifier.alpha(backgroundAlpha),
+                        modifier = backgroundAlphaModifier,
                     )
                 } else {
                     when (playerBackground) {
@@ -986,7 +992,7 @@ fun BottomSheetPlayer(
                                 label = "blurBackground",
                             ) { thumbnailUrl ->
                                 if (thumbnailUrl != null) {
-                                    Box(modifier = Modifier.alpha(backgroundAlpha)) {
+                                    Box(modifier = backgroundAlphaModifier) {
                                         AsyncImage(
                                             model =
                                                 ImageRequest
@@ -1039,7 +1045,7 @@ fun BottomSheetPlayer(
                                     Box(
                                         Modifier
                                             .fillMaxSize()
-                                            .alpha(backgroundAlpha)
+                                            .then(backgroundAlphaModifier)
                                             .background(Brush.verticalGradient(colorStops = gradientColorStops))
                                             .background(Color.Black.copy(alpha = 0.2f)),
                                     )

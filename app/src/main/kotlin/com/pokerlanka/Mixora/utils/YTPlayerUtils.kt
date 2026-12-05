@@ -26,6 +26,8 @@ import com.pokerlanka.mixora.utils.potoken.PoTokenResult
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import okhttp3.OkHttpClient
@@ -143,24 +145,26 @@ object YTPlayerUtils {
         val isLoggedIn = YouTube.cookie != null
         Timber.tag(TAG).d("Authentication status: ${if (isLoggedIn) "LOGGED_IN" else "ANONYMOUS"}")
 
-        // Get signature timestamp (same as before for normal content)
-        val signatureTimestamp = getSignatureTimestampOrNull(videoId)
-        Timber.tag(logTag).d("Signature timestamp: $signatureTimestamp")
-
-        // Generate PoToken
-        var poToken: PoTokenResult? = null
+        // The signature timestamp and the PoToken do not depend on each other, so they are fetched together.
         val sessionId = YouTube.visitorData
-        if (MAIN_CLIENT.useWebPoTokens && sessionId != null) {
-            Timber.tag(logTag).d("Generating PoToken for WEB_REMIX with sessionId")
-            try {
-                poToken = poTokenGenerator.getWebClientPoToken(videoId, sessionId)
-                if (poToken != null) {
-                    Timber.tag(logTag).d("PoToken generated successfully")
-                }
-            } catch (e: Exception) {
-                Timber.tag(logTag).e(e, "PoToken generation failed: ${e.message}")
+        val (signatureTimestamp, poToken) =
+            coroutineScope {
+                val signatureTimestampDeferred = async { getSignatureTimestampOrNull(videoId) }
+                val poTokenDeferred =
+                    async(Dispatchers.IO) {
+                        if (!MAIN_CLIENT.useWebPoTokens || sessionId == null) return@async null
+                        Timber.tag(logTag).d("Generating PoToken for WEB_REMIX with sessionId")
+                        try {
+                            poTokenGenerator.getWebClientPoToken(videoId, sessionId)
+                                ?.also { Timber.tag(logTag).d("PoToken generated successfully") }
+                        } catch (e: Exception) {
+                            Timber.tag(logTag).e(e, "PoToken generation failed: ${e.message}")
+                            null
+                        }
+                    }
+                signatureTimestampDeferred.await() to poTokenDeferred.await()
             }
-        }
+        Timber.tag(logTag).d("Signature timestamp: $signatureTimestamp")
 
         // Try WEB_REMIX with signature timestamp and poToken (same as before)
         Timber.tag(logTag).d("Attempting to get player response using MAIN_CLIENT: ${MAIN_CLIENT.clientName}")

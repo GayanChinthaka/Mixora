@@ -107,6 +107,7 @@ import com.pokerlanka.mixora.utils.SavedAccount
 import com.pokerlanka.mixora.utils.decodeSavedAccounts
 import com.pokerlanka.mixora.utils.encodeSavedAccounts
 import com.pokerlanka.mixora.utils.rememberPreference
+import com.pokerlanka.mixora.ui.screens.Screens
 import com.pokerlanka.mixora.viewmodels.HomeViewModel
 import java.util.UUID
 
@@ -153,7 +154,12 @@ fun AccountSettings(
             "SAPISID" in parseCookieString(innerTubeCookie)
         }
 
-    val viewModel: HomeViewModel = hiltViewModel()
+    // Reuse Home's instance: a fresh one would rerun auto sync and the account fetch from its init.
+    val homeEntry =
+        remember(navController) {
+            runCatching { navController.getBackStackEntry(Screens.Home.route) }.getOrNull()
+        }
+    val viewModel: HomeViewModel = if (homeEntry != null) hiltViewModel(homeEntry) else hiltViewModel()
     val accountNameFromViewModel by viewModel.accountName.collectAsStateWithLifecycle()
     val accountImageUrl by viewModel.accountImageUrl.collectAsStateWithLifecycle()
     
