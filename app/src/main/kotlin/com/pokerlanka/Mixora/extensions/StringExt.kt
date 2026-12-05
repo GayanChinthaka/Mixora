@@ -7,8 +7,6 @@
 package com.pokerlanka.mixora.extensions
 
 import androidx.sqlite.db.SimpleSQLiteQuery
-import java.net.InetSocketAddress
-import java.net.InetSocketAddress.createUnresolved
 import java.text.Normalizer
 
 private val combiningDiacriticalMarksRegex = "\\p{Mn}+".toRegex()
@@ -38,9 +36,4 @@ fun matchesNormalizedQuery(normalizedQuery: String, vararg values: String?): Boo
     return values.any { value ->
         value?.normalizeForSearch()?.contains(q) == true
     }
-}
-
-fun String.toInetSocketAddress(): InetSocketAddress {
-    val (host, port) = split(":")
-    return createUnresolved(host, port.toInt())
 }

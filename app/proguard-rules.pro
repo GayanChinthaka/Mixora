@@ -172,9 +172,6 @@
 -keepclassmembers class io.ktor.** { *; }
 -dontwarn io.ktor.**
 
-## Listen Together Protobuf
--keep class com.pokerlanka.mixora.listentogether.proto.** { *; }
--keepclassmembers class com.pokerlanka.mixora.listentogether.proto.** { *; }
 
 ## Shazam Models
 -keep class com.pokerlanka.shazamkit.models.** { *; }

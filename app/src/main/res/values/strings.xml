@@ -232,15 +232,10 @@
 
     <string name="content">Content</string>
     <string name="action_logout">Log out</string>
-    <string name="action_login">Log in</string>
     <string name="login">Login</string>
-    <string name="not_logged_in">Not logged in</string>
 
     <string name="content_country">Default content country</string>
     <string name="system_default">System default</string>
-    <string name="enable_proxy">Enable proxy</string>
-    <string name="proxy_type">Proxy type</string>
-    <string name="proxy_url">Proxy URL</string>
 
     <string name="player_and_audio">Player and audio</string>
     <string name="audio_quality">Audio quality</string>
@@ -288,7 +283,6 @@
     <string name="restore_failed">Failed to restore backup</string>
 
     <string name="dismiss">Dismiss</string>
-    <string name="options">Options</string>
     <string name="preview">Preview</string>
 
     <string name="about">About</string>
@@ -322,55 +316,6 @@
     <string name="day_fri">Fri</string>
     <string name="day_sat">Sat</string>
 
-    <!-- Mix Together -->
-    <string name="music_together">Mix Together</string>
-    <string name="together_start_session">Start session</string>
-    <string name="together_join_session">Join session</string>
-    <string name="together_leave_session">Leave session</string>
-    <string name="together_session_code">Session code</string>
-    <string name="together_copy_code">Copy code</string>
-    <string name="together_share_code">Share code</string>
-    <string name="together_copied_to_clipboard">Copied to clipboard</string>
-    <string name="together_participants">Participants</string>
-    <string name="together_pending_approval">Pending approval</string>
-    <string name="together_kick">Kick</string>
-    <string name="together_ban">Ban</string>
-    <string name="together_make_host">Make host</string>
-    <string name="together_role_host">Host</string>
-    <string name="together_role_guest">Guest</string>
-    <string name="together_settings">Room settings</string>
-    <string name="together_participant_joined_notification">%1$s joined the room</string>
-    <string name="together_participant_left_notification">%1$s left the room</string>
-    <string name="together_display_name">Display name</string>
-    <string name="together_allow_guests_add">Guests can add songs</string>
-    <string name="together_allow_guests_control">Guests can control playback</string>
-    <string name="together_require_approval">Require approval</string>
-    <string name="together_join_code_hint">Enter 6-digit code</string>
-    <string name="together_host_section">Host</string>
-    <string name="together_join_section">Join</string>
-    <string name="together_status">Status</string>
-    <string name="together_idle">Not in a session</string>
-    <string name="together_hosting">Hosting session</string>
-    <string name="together_joining">Joining session</string>
-    <string name="together_connected">Connected</string>
-    <string name="together_error_state">Error</string>
-    <string name="together_playback_empty">Nothing playing</string>
-    <string name="together_playback_playing">Playing</string>
-    <string name="together_playback_paused">Paused</string>
-    <string name="together_participants_empty">No participants yet</string>
-    <string name="together_activity_log">Activity log</string>
-    <string name="together_activity_log_empty">No activity yet</string>
-    <string name="together_activity_session_started">Session started</string>
-    <string name="together_activity_joining_session">Joining session</string>
-    <string name="together_activity_join_requested">%1$s requested to join</string>
-    <string name="together_activity_host_transferred">Host transferred to %1$s</string>
-    <string name="together_activity_playback_paused">%1$s paused playback</string>
-    <string name="together_activity_playback_resumed">%1$s resumed playback</string>
-    <string name="together_activity_song_changed">%1$s changed the song to %2$s</string>
-    <string name="together_activity_song_skipped">%1$s skipped to %2$s</string>
-    <string name="together_activity_queue_updated">%1$s changed the queue</string>
-    <string name="together_activity_playback_state_changed">%1$s changed playback state</string>
-    <string name="together_activity_error">Error: %1$s</string>
 
     <!-- Theme & Color Palette -->
     <string name="theme_system_default">System default</string>

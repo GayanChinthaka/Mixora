@@ -455,7 +455,6 @@ class PoTokenWebView private constructor(
         private const val GENERATE_TIMEOUT_MS = 15_000L
 
         private val httpClient = OkHttpClient.Builder()
-            .proxy(YouTube.proxy)
             .build()
 
         suspend fun getNewPoTokenGenerator(context: Context): PoTokenWebView {

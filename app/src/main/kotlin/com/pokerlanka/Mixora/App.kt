@@ -14,7 +14,6 @@ import android.content.ComponentCallbacks2
 import android.content.Context
 import android.content.pm.PackageManager
 import android.os.Build
-import android.widget.Toast
 import coil3.ImageLoader
 import coil3.PlatformContext
 import coil3.SingletonImageLoader
@@ -28,12 +27,9 @@ import coil3.request.crossfade
 import com.pokerlanka.innertube.YouTube
 import com.pokerlanka.innertube.models.ArtistConjunctions
 import com.pokerlanka.innertube.models.YouTubeLocale
-import com.pokerlanka.lastfm.LastFM
 import com.pokerlanka.mixora.BuildConfig
 import com.pokerlanka.mixora.constants.*
 import com.pokerlanka.mixora.di.ApplicationScope
-import com.pokerlanka.mixora.extensions.toEnum
-import com.pokerlanka.mixora.extensions.toInetSocketAddress
 import com.pokerlanka.mixora.utils.CrashHandler
 import com.pokerlanka.mixora.utils.YTPlayerUtils
 import com.pokerlanka.mixora.utils.cipher.CipherDeobfuscator
@@ -53,18 +49,11 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withContext
 import okhttp3.ConnectionPool
-import okhttp3.Credentials
 import okhttp3.Dispatcher
 import okhttp3.OkHttpClient
 import timber.log.Timber
 import java.io.File
 import java.io.IOException
-import java.net.Authenticator
-import java.net.PasswordAuthentication
-import java.net.Proxy
-import java.net.ProxySelector
-import java.net.SocketAddress
-import java.net.URI
 import java.util.concurrent.TimeUnit
 import java.util.Locale
 import javax.inject.Inject
@@ -107,9 +96,7 @@ class App :
 
         // تهيئة إعدادات التطبيق عند الإقلاع
         applicationScope.launch {
-            // Apply settings (incl. YouTube.proxy) FIRST: the cipher/PoToken OkHttpClients are built
-            // once and cached, so warming them before the proxy is set would snapshot a null proxy and
-            // bypass a configured proxy for the whole session. Warm-up is launched only after this.
+            // Apply settings FIRST; warm-up is launched only after this.
             initializeSettings()
 
             // One-off repair for installs that used the removed "Dynamic icon colors" feature: it
@@ -173,41 +160,6 @@ class App :
                         ?: languageTag.takeIf { it in LanguageCodeToName }
                         ?: "en",
             )
-
-        // Initialize LastFM with API keys from BuildConfig (GitHub Secrets)
-        LastFM.initialize(
-            apiKey = BuildConfig.LASTFM_API_KEY.takeIf { it.isNotEmpty() } ?: "",
-            secret = BuildConfig.LASTFM_SECRET.takeIf { it.isNotEmpty() } ?: "",
-        )
-
-        if (settings[ProxyEnabledKey] == true) {
-            val username = settings[ProxyUsernameKey].orEmpty()
-            val password = settings[ProxyPasswordKey].orEmpty()
-            val type = settings[ProxyTypeKey].toEnum(defaultValue = Proxy.Type.HTTP)
-
-            if (username.isNotEmpty() || password.isNotEmpty()) {
-                if (type == Proxy.Type.HTTP) {
-                    YouTube.proxyAuth = Credentials.basic(username, password)
-                } else {
-                    Authenticator.setDefault(
-                        object : Authenticator() {
-                            override fun getPasswordAuthentication(): PasswordAuthentication =
-                                PasswordAuthentication(username, password.toCharArray())
-                        },
-                    )
-                }
-            }
-            try {
-                settings[ProxyUrlKey]?.let {
-                    YouTube.proxy = Proxy(type, it.toInetSocketAddress())
-                }
-            } catch (e: Exception) {
-                withContext(Dispatchers.Main) {
-                    Toast.makeText(this@App, getString(R.string.failed_to_parse_proxy), Toast.LENGTH_SHORT).show()
-                }
-                reportException(e)
-            }
-        }
 
         YouTube.useLoginForBrowse = settings[UseLoginForBrowse] ?: true
 
@@ -285,21 +237,6 @@ class App :
         }
 
         applicationScope.launch(Dispatchers.IO) {
-            combine(
-                dataStore.data.map { it[LastFMSessionKey] }.distinctUntilChanged(),
-                dataStore.data.map { it[IncognitoModeKey] ?: false }.distinctUntilChanged(),
-            ) { session, isIncognito ->
-                Pair(session, isIncognito)
-            }.collect { (session, isIncognito) ->
-                try {
-                    LastFM.sessionKey = if (isIncognito) null else session
-                } catch (e: Exception) {
-                    Timber.e("Error while loading last.fm session key. %s", e.message)
-                }
-            }
-        }
-
-        applicationScope.launch(Dispatchers.IO) {
             dataStore.data
                 .map { it[IncognitoModeKey] ?: false }
                 .distinctUntilChanged()
@@ -347,36 +284,14 @@ class App :
 
     /**
      * Coil ships an OkHttp fetcher through `META-INF/services`, but the client it builds is a
-     * bare `OkHttpClient()`. That costs two things: it ignores the app's proxy settings entirely
-     * (with a proxy on, artwork bypasses the tunnel every other request goes through), and it
-     * inherits OkHttp's per-host limit of five in-flight calls — which is what actually gates how
+     * bare `OkHttpClient()`, which inherits OkHttp's per-host limit of five in-flight calls — which is what actually gates how
      * many thumbnails can arrive at once, since all artwork comes from two or three
      * googleusercontent hosts.
      */
     private val imageHttpClient: OkHttpClient by lazy {
         OkHttpClient
             .Builder()
-            // Read through a selector rather than `.proxy(...)`: the client is built lazily on the
-            // first image request, which can land before or after settings are applied, and the
-            // user can change the proxy at any point afterwards.
-            .proxySelector(
-                object : ProxySelector() {
-                    override fun select(uri: URI?): List<Proxy> = listOf(YouTube.proxy ?: Proxy.NO_PROXY)
-
-                    override fun connectFailed(
-                        uri: URI?,
-                        sa: SocketAddress?,
-                        ioe: java.io.IOException?,
-                    ) = Unit
-                },
-            ).proxyAuthenticator { _, response ->
-                YouTube.proxyAuth?.let { auth ->
-                    response.request
-                        .newBuilder()
-                        .header("Proxy-Authorization", auth)
-                        .build()
-                } ?: response.request
-            }.dispatcher(
+            .dispatcher(
                 Dispatcher().apply {
                     // These hosts speak HTTP/2, so the extra calls multiplex over the existing
                     // connection rather than opening more sockets.

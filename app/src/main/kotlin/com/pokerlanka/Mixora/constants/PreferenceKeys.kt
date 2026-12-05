@@ -65,22 +65,11 @@ val HideYoutubeShortsKey = booleanPreferencesKey("hideYoutubeShorts")
 val ShowArtistDescriptionKey = booleanPreferencesKey("showArtistDescription")
 val ShowArtistSubscriberCountKey = booleanPreferencesKey("showArtistSubscriberCount")
 val ShowMonthlyListenersKey = booleanPreferencesKey("showMonthlyListeners")
-val ProxyEnabledKey = booleanPreferencesKey("proxyEnabled")
-val ProxyUrlKey = stringPreferencesKey("proxyUrl")
-val ProxyTypeKey = stringPreferencesKey("proxyType")
-val ProxyUsernameKey = stringPreferencesKey("proxyUsername")
-val ProxyPasswordKey = stringPreferencesKey("proxyPassword")
 val YtmSyncKey = booleanPreferencesKey("ytmSync")
 val CheckForUpdatesKey = booleanPreferencesKey("checkForUpdates")
 val LastUpdateCheckTimeKey = longPreferencesKey("lastUpdateCheckTime")
 val LastNotifiedUpdateVersionKey = stringPreferencesKey("lastNotifiedUpdateVersion")
 val LastNotifiedUpdateTimeKey = longPreferencesKey("lastNotifiedUpdateTime")
-val TogetherDisplayNameKey = stringPreferencesKey("togetherDisplayName")
-val TogetherAllowGuestsToAddTracksKey = booleanPreferencesKey("togetherAllowGuestsToAddTracks")
-val TogetherAllowGuestsToControlPlaybackKey = booleanPreferencesKey("togetherAllowGuestsToControlPlayback")
-val TogetherRequireHostApprovalToJoinKey = booleanPreferencesKey("togetherRequireHostApprovalToJoin")
-val TogetherLastJoinCodeKey = stringPreferencesKey("togetherLastJoinCode")
-val TogetherWelcomeShownKey = booleanPreferencesKey("togetherWelcomeShown")
 
 val AudioQualityKey = stringPreferencesKey("audioQuality")
 
@@ -146,17 +135,6 @@ val StreamSourceWebCreatorKey = booleanPreferencesKey("streamSourceWebCreator")
 
 // Google Cast
 val EnableGoogleCastKey = booleanPreferencesKey("enableGoogleCast")
-
-val LastFMSessionKey = stringPreferencesKey("lastfmSession")
-val LastFMUsernameKey = stringPreferencesKey("lastfmUsername")
-val EnableLastFMScrobblingKey = booleanPreferencesKey("lastfmScrobblingEnable")
-val LastFMUseNowPlaying = booleanPreferencesKey("lastfmUseNowPlaying")
-
-val LastFMUseSendLikes = booleanPreferencesKey("lastfmUseSendLikes")
-
-val ScrobbleDelayPercentKey = floatPreferencesKey("scrobbleDelayPercent")
-val ScrobbleMinSongDurationKey = intPreferencesKey("scrobbleMinSongDuration")
-val ScrobbleDelaySecondsKey = intPreferencesKey("scrobbleDelaySeconds")
 
 val SongSortTypeKey = stringPreferencesKey("songSortType")
 val SongSortDescendingKey = booleanPreferencesKey("songSortDescending")

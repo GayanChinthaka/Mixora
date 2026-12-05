@@ -38,7 +38,6 @@ object YTPlayerUtils {
     private const val TAG = "YTPlayerUtils"
 
     private val httpClient = OkHttpClient.Builder()
-        .proxy(YouTube.proxy)
         .build()
 
     private val poTokenGenerator = PoTokenGenerator()

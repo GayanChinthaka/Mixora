@@ -11,7 +11,7 @@ import com.pokerlanka.mixora.constants.EnableDuckDuckGoKey
 import com.pokerlanka.mixora.utils.dataStore
 import com.pokerlanka.mixora.utils.get
 import io.ktor.client.HttpClient
-import io.ktor.client.engine.cio.CIO
+import io.ktor.client.engine.okhttp.OkHttp
 import io.ktor.client.plugins.HttpTimeout
 import io.ktor.client.request.get
 import io.ktor.client.request.headers
@@ -32,7 +32,7 @@ object DuckDuckGoLyricsProvider : LyricsProvider {
     override val name = "DuckDuckGo"
 
     private val httpClient by lazy {
-        HttpClient(CIO) {
+        HttpClient(OkHttp) {
             install(HttpTimeout) {
                 requestTimeoutMillis = 10000
                 connectTimeoutMillis = 6000

@@ -100,7 +100,6 @@ import com.pokerlanka.innertube.YouTube
 import com.pokerlanka.innertube.strategy.ContentHints
 import com.pokerlanka.innertube.models.SongItem
 import com.pokerlanka.innertube.models.WatchEndpoint
-import com.pokerlanka.lastfm.LastFM
 import com.pokerlanka.mixora.MainActivity
 import com.pokerlanka.mixora.R
 import com.pokerlanka.mixora.constants.AndroidAutoTargetPlaylistKey
@@ -121,13 +120,11 @@ import com.pokerlanka.mixora.constants.CrossfadeDurationKey
 import com.pokerlanka.mixora.constants.CrossfadeEnabledKey
 import com.pokerlanka.mixora.constants.CrossfadeGaplessKey
 import com.pokerlanka.mixora.constants.DisableLoadMoreWhenRepeatAllKey
-import com.pokerlanka.mixora.constants.EnableLastFMScrobblingKey
 import com.pokerlanka.mixora.constants.EnableSongCacheKey
 import com.pokerlanka.mixora.constants.HideExplicitKey
 import com.pokerlanka.mixora.constants.HideVideoSongsKey
 import com.pokerlanka.mixora.constants.HistoryDuration
 import com.pokerlanka.mixora.constants.IncognitoModeKey
-import com.pokerlanka.mixora.constants.LastFMUseNowPlaying
 import com.pokerlanka.mixora.constants.MediaSessionConstants
 import com.pokerlanka.mixora.constants.MediaSessionConstants.CommandAddToTargetPlaylist
 import com.pokerlanka.mixora.constants.MediaSessionConstants.CommandToggleLike
@@ -143,9 +140,6 @@ import com.pokerlanka.mixora.constants.PreventDuplicateTracksInQueueKey
 import com.pokerlanka.mixora.constants.RememberShuffleAndRepeatKey
 import com.pokerlanka.mixora.constants.RepeatModeKey
 import com.pokerlanka.mixora.constants.ResumeOnBluetoothConnectKey
-import com.pokerlanka.mixora.constants.ScrobbleDelayPercentKey
-import com.pokerlanka.mixora.constants.ScrobbleDelaySecondsKey
-import com.pokerlanka.mixora.constants.ScrobbleMinSongDurationKey
 import com.pokerlanka.mixora.constants.ShuffleModeKey
 import com.pokerlanka.mixora.constants.ShufflePlaylistFirstKey
 import com.pokerlanka.mixora.constants.SimilarContent
@@ -190,7 +184,6 @@ import com.pokerlanka.mixora.constants.LoudnessLevel
 import com.pokerlanka.mixora.constants.LoudnessLevelKey
 import com.pokerlanka.mixora.utils.CoilBitmapLoader
 import com.pokerlanka.mixora.utils.NetworkConnectivityObserver
-import com.pokerlanka.mixora.utils.ScrobbleManager
 import com.pokerlanka.mixora.utils.SyncUtils
 import com.pokerlanka.mixora.utils.getArtistSeparator
 import com.pokerlanka.mixora.utils.joinToArtistString
@@ -306,499 +299,10 @@ class MusicService :
     }
 
     val openPlayerEvent = MutableSharedFlow<Unit>(extraBufferCapacity = 64)
-    val togetherSessionState = MutableStateFlow<com.pokerlanka.mixora.together.TogetherSessionState>(com.pokerlanka.mixora.together.TogetherSessionState.Idle)
-    private val togetherMutex = Mutex()
 
     // Serializes disk writes so a periodic save and a queue-change save cannot
     // interleave writes into the same persisted files.
     private val queueSaveMutex = Mutex()
-    private var togetherJob: Job? = null
-    private var togetherServer: com.pokerlanka.mixora.together.TogetherServer? = null
-    private var togetherClient: com.pokerlanka.mixora.together.TogetherClient? = null
-    private var togetherHostingCode: String? = null
-    private var togetherHostingPort: Int = 42117
-    private var togetherHostingSessionId: String? = null
-    private var togetherHostingSettings: com.pokerlanka.mixora.together.TogetherRoomSettings = com.pokerlanka.mixora.together.TogetherRoomSettings()
-    private var guestEventsJob: Job? = null
-    private var togetherTickerJob: Job? = null
-
-    private fun updateTogetherTicker() {
-        if (togetherServer != null && ::player.isInitialized && player.isPlaying) {
-            if (togetherTickerJob?.isActive != true) {
-                togetherTickerJob = scope.launch(Dispatchers.Main) {
-                    while (isActive && togetherServer != null && ::player.isInitialized && player.isPlaying) {
-                        delay(1000L)
-                        updateAndBroadcastTogetherRoomState()
-                    }
-                }
-            }
-        } else {
-            togetherTickerJob?.cancel()
-            togetherTickerJob = null
-        }
-    }
-
-    fun updateAndBroadcastTogetherRoomState() {
-        val server = togetherServer ?: return
-        val sessionId = togetherHostingSessionId ?: return
-        val settings = togetherHostingSettings
-        val roomState =
-            buildTogetherRoomState(
-                sessionId = sessionId,
-                hostId = "host",
-                settings = settings,
-                participants = server.currentParticipants(),
-            )
-        val code = togetherHostingCode ?: ""
-        togetherSessionState.value =
-            com.pokerlanka.mixora.together.TogetherSessionState.Hosting(
-                sessionId = sessionId,
-                code = code,
-                port = togetherHostingPort,
-                settings = settings,
-                roomState = roomState,
-            )
-        scope.launch(Dispatchers.IO) {
-            server.broadcastRoomState(roomState)
-        }
-    }
-
-    private fun buildTogetherRoomState(
-        sessionId: String,
-        hostId: String,
-        settings: com.pokerlanka.mixora.together.TogetherRoomSettings,
-        participants: List<com.pokerlanka.mixora.together.TogetherParticipant> = emptyList(),
-    ): com.pokerlanka.mixora.together.TogetherRoomState {
-        val tracks =
-            if (::player.isInitialized) {
-                (0 until player.mediaItemCount).mapNotNull { idx ->
-                    val item = player.getMediaItemAt(idx)
-                    val meta = item.mediaMetadata
-                    val songMeta = currentMediaMetadata.value
-                    com.pokerlanka.mixora.together.TogetherTrack(
-                        id = item.mediaId,
-                        title = meta.title?.toString() ?: (if (idx == player.currentMediaItemIndex) songMeta?.title else null) ?: item.mediaId,
-                        artists = listOfNotNull(meta.artist?.toString() ?: (if (idx == player.currentMediaItemIndex) songMeta?.artists?.firstOrNull()?.name else null)),
-                        durationSec = (meta.extras?.getInt("duration") ?: (if (idx == player.currentMediaItemIndex) songMeta?.duration else null) ?: -1),
-                        thumbnailUrl = meta.artworkUri?.toString() ?: (if (idx == player.currentMediaItemIndex) songMeta?.thumbnailUrl else null),
-                    )
-                }
-            } else {
-                emptyList()
-            }
-
-        val queueHash = tracks.joinToString("|") { it.id }.hashCode().toString()
-
-        return com.pokerlanka.mixora.together.TogetherRoomState(
-            sessionId = sessionId,
-            hostId = hostId,
-            settings = settings,
-            participants = participants,
-            queue = tracks,
-            queueHash = queueHash,
-            currentIndex = if (::player.isInitialized) player.currentMediaItemIndex.coerceAtLeast(0) else 0,
-            isPlaying = if (::player.isInitialized) player.isPlaying else false,
-            positionMs = if (::player.isInitialized) player.currentPosition.coerceAtLeast(0L) else 0L,
-            repeatMode = if (::player.isInitialized) player.repeatMode else 0,
-            shuffleEnabled = if (::player.isInitialized) player.shuffleModeEnabled else false,
-            sentAtElapsedRealtimeMs = android.os.SystemClock.elapsedRealtime(),
-        )
-    }
-
-    private fun handleTogetherServerEvent(event: com.pokerlanka.mixora.together.TogetherServerEvent) {
-        when (event) {
-            is com.pokerlanka.mixora.together.TogetherServerEvent.JoinRequested,
-            is com.pokerlanka.mixora.together.TogetherServerEvent.ParticipantJoined,
-            is com.pokerlanka.mixora.together.TogetherServerEvent.ParticipantLeft,
-            is com.pokerlanka.mixora.together.TogetherServerEvent.HostTransferred,
-            -> {
-                updateAndBroadcastTogetherRoomState()
-            }
-
-            is com.pokerlanka.mixora.together.TogetherServerEvent.AddTrackRequested -> {
-                if (togetherHostingSettings.allowGuestsToAddTracks && ::player.isInitialized) {
-                    val track = event.request.track
-                    val mediaItem =
-                        com.pokerlanka.mixora.models.MediaMetadata(
-                            id = track.id,
-                            title = track.title,
-                            artists = track.artists.map { com.pokerlanka.mixora.models.MediaMetadata.Artist(id = null, name = it) },
-                            duration = track.durationSec,
-                            thumbnailUrl = track.thumbnailUrl,
-                        ).toMediaItem()
-                    when (event.request.mode) {
-                        com.pokerlanka.mixora.together.AddTrackMode.PLAY_NOW -> {
-                            if (player.mediaItemCount == 0) {
-                                player.setMediaItem(mediaItem)
-                                player.prepare()
-                                player.play()
-                            } else {
-                                val nextIndex = (player.currentMediaItemIndex + 1).coerceAtMost(player.mediaItemCount)
-                                player.addMediaItem(nextIndex, mediaItem)
-                                player.seekToDefaultPosition(nextIndex)
-                                player.play()
-                            }
-                        }
-
-                        com.pokerlanka.mixora.together.AddTrackMode.PLAY_NEXT -> {
-                            if (player.mediaItemCount == 0) {
-                                player.setMediaItem(mediaItem)
-                                player.prepare()
-                                player.play()
-                            } else {
-                                val nextIndex = (player.currentMediaItemIndex + 1).coerceAtMost(player.mediaItemCount)
-                                player.addMediaItem(nextIndex, mediaItem)
-                            }
-                        }
-
-                        com.pokerlanka.mixora.together.AddTrackMode.ADD_TO_QUEUE -> {
-                            if (player.mediaItemCount == 0) {
-                                player.setMediaItem(mediaItem)
-                                player.prepare()
-                                player.play()
-                            } else {
-                                player.addMediaItem(mediaItem)
-                            }
-                        }
-                    }
-                    updateAndBroadcastTogetherRoomState()
-                }
-            }
-
-            is com.pokerlanka.mixora.together.TogetherServerEvent.ControlRequested -> {
-                if (togetherHostingSettings.allowGuestsToControlPlayback && ::player.isInitialized) {
-                    when (val action = event.request.action) {
-                        is com.pokerlanka.mixora.together.ControlAction.Play -> {
-                            if (player.playbackState == Player.STATE_IDLE || player.playbackState == Player.STATE_ENDED) {
-                                player.prepare()
-                            }
-                            player.play()
-                        }
-                        is com.pokerlanka.mixora.together.ControlAction.Pause -> player.pause()
-                        is com.pokerlanka.mixora.together.ControlAction.SkipNext -> {
-                            player.seekToNextMediaItem()
-                            player.play()
-                        }
-                        is com.pokerlanka.mixora.together.ControlAction.SkipPrevious -> {
-                            player.seekToPreviousMediaItem()
-                            player.play()
-                        }
-                        is com.pokerlanka.mixora.together.ControlAction.SeekTo -> player.seekTo(action.positionMs)
-                        is com.pokerlanka.mixora.together.ControlAction.SeekToIndex -> {
-                            player.seekTo(action.index, action.positionMs)
-                            player.play()
-                        }
-                        is com.pokerlanka.mixora.together.ControlAction.SeekToTrack -> {
-                            val index = (0 until player.mediaItemCount).indexOfFirst { player.getMediaItemAt(it).mediaId == action.trackId }
-                            if (index != -1) {
-                                player.seekTo(index, action.positionMs)
-                                player.play()
-                            }
-                        }
-                        is com.pokerlanka.mixora.together.ControlAction.SetRepeatMode -> player.repeatMode = action.repeatMode
-                        is com.pokerlanka.mixora.together.ControlAction.SetShuffleEnabled -> player.shuffleModeEnabled = action.shuffleEnabled
-                        is com.pokerlanka.mixora.together.ControlAction.Stop -> {
-                            clearAutomix()
-                            player.stop()
-                            player.clearMediaItems()
-                        }
-                    }
-                    updateAndBroadcastTogetherRoomState()
-                }
-            }
-
-            else -> Unit
-        }
-    }
-
-    fun startTogetherHost(
-        displayName: String,
-        settings: com.pokerlanka.mixora.together.TogetherRoomSettings,
-        port: Int = 42117,
-    ) {
-        guestEventsJob?.cancel()
-        guestEventsJob = null
-        togetherTickerJob?.cancel()
-        togetherTickerJob = null
-        togetherJob?.cancel()
-
-        val previousServer = togetherServer
-        togetherServer = null
-        val previousClient = togetherClient
-        togetherClient = null
-
-        togetherJob = scope.launch(Dispatchers.IO) {
-            togetherMutex.withLock {
-                try {
-                    com.pokerlanka.mixora.together.TogetherLanDiscovery.unregisterRoom()
-                } catch (e: Exception) {
-                    Timber.tag(TAG).e(e, "Error unregistering NSD room")
-                }
-                try {
-                    previousServer?.stop()
-                } catch (e: Exception) {
-                    Timber.tag(TAG).e(e, "Error stopping previous server")
-                }
-                try {
-                    previousClient?.disconnect()
-                } catch (e: Exception) {
-                    Timber.tag(TAG).e(e, "Error disconnecting previous client")
-                }
-
-                val sessionId = java.util.UUID.randomUUID().toString()
-                val sessionKey = java.util.UUID.randomUUID().toString()
-                val code = (100000..999999).random().toString()
-
-                togetherHostingCode = code
-                togetherHostingSessionId = sessionId
-                togetherHostingSettings = settings
-
-                val server =
-                    com.pokerlanka.mixora.together.TogetherServer(
-                        scope = scope,
-                        sessionId = sessionId,
-                        sessionKey = sessionKey,
-                        code = code,
-                        hostDisplayName = displayName,
-                        initialSettings = settings,
-                    )
-                togetherServer = server
-
-                server.onEvent = { event ->
-                    scope.launch(Dispatchers.Main) {
-                        handleTogetherServerEvent(event)
-                    }
-                }
-
-                try {
-                    val boundPort = server.start(port)
-                    togetherHostingPort = boundPort
-                    com.pokerlanka.mixora.together.TogetherLanDiscovery.registerRoom(
-                        context = this@MusicService,
-                        code = code,
-                        port = boundPort,
-                        sessionId = sessionId,
-                        sessionKey = sessionKey,
-                        displayName = displayName,
-                    )
-                    withContext(Dispatchers.Main) {
-                        updateAndBroadcastTogetherRoomState()
-                    }
-                } catch (e: Exception) {
-                    Timber.tag(TAG).e(e, "Failed to start Together host server")
-                    server.stop()
-                    if (togetherServer === server) {
-                        togetherServer = null
-                    }
-                    togetherHostingCode = null
-                    togetherHostingSessionId = null
-                    withContext(Dispatchers.Main) {
-                        togetherSessionState.value = com.pokerlanka.mixora.together.TogetherSessionState.Error(
-                            message = e.localizedMessage ?: "Failed to start host session"
-                        )
-                    }
-                }
-            }
-        }
-    }
-
-    fun setTogetherJoining(code: String) {
-        togetherSessionState.value = com.pokerlanka.mixora.together.TogetherSessionState.Joining(code)
-    }
-
-    fun setTogetherError(message: String) {
-        togetherSessionState.value = com.pokerlanka.mixora.together.TogetherSessionState.Error(message)
-    }
-
-    fun joinTogether(
-        joinInfo: com.pokerlanka.mixora.together.TogetherJoinInfo,
-        displayName: String,
-    ) {
-        guestEventsJob?.cancel()
-        guestEventsJob = null
-        togetherTickerJob?.cancel()
-        togetherTickerJob = null
-        togetherJob?.cancel()
-
-        val serverToStop = togetherServer
-        togetherServer = null
-        val clientToStop = togetherClient
-        togetherClient = null
-        togetherHostingCode = null
-        togetherHostingSessionId = null
-
-        togetherJob = scope.launch(Dispatchers.IO) {
-            togetherMutex.withLock {
-                try {
-                    com.pokerlanka.mixora.together.TogetherLanDiscovery.unregisterRoom()
-                } catch (e: Exception) {
-                    Timber.tag(TAG).e(e, "Error unregistering room before join")
-                }
-                try {
-                    serverToStop?.stop()
-                } catch (e: Exception) {
-                    Timber.tag(TAG).e(e, "Error stopping server before join")
-                }
-                try {
-                    clientToStop?.disconnect()
-                } catch (e: Exception) {
-                    Timber.tag(TAG).e(e, "Error disconnecting client before join")
-                }
-
-                val client = com.pokerlanka.mixora.together.TogetherClient(externalScope = scope)
-                togetherClient = client
-
-                withContext(Dispatchers.Main) {
-                    guestEventsJob =
-                        scope.launch(Dispatchers.Main) {
-                            client.events.collect { event ->
-                                when (event) {
-                                    is com.pokerlanka.mixora.together.TogetherClientEvent.Welcome -> Unit
-                                    is com.pokerlanka.mixora.together.TogetherClientEvent.RoomState -> {
-                                        val selfId =
-                                            client.state.value.let {
-                                                if (it is com.pokerlanka.mixora.together.TogetherClientState.Connected) it.session.sessionId else ""
-                                            }
-                                        togetherSessionState.value =
-                                            com.pokerlanka.mixora.together.TogetherSessionState.Joined(
-                                                role = com.pokerlanka.mixora.together.TogetherRole.Guest,
-                                                sessionId = event.state.sessionId,
-                                                selfParticipantId = selfId,
-                                                roomState = event.state,
-                                            )
-                                    }
-                                    is com.pokerlanka.mixora.together.TogetherClientEvent.JoinDecision -> {
-                                        if (!event.decision.approved) {
-                                            togetherSessionState.value =
-                                                com.pokerlanka.mixora.together.TogetherSessionState.Error("Join request rejected by host")
-                                        }
-                                    }
-                                    is com.pokerlanka.mixora.together.TogetherClientEvent.Error -> {
-                                        togetherSessionState.value =
-                                            com.pokerlanka.mixora.together.TogetherSessionState.Error(event.message)
-                                    }
-                                    is com.pokerlanka.mixora.together.TogetherClientEvent.ServerIssue -> {
-                                        togetherSessionState.value =
-                                            com.pokerlanka.mixora.together.TogetherSessionState.Error(event.message)
-                                    }
-                                    is com.pokerlanka.mixora.together.TogetherClientEvent.Disconnected -> {
-                                        togetherSessionState.value =
-                                            com.pokerlanka.mixora.together.TogetherSessionState.Idle
-                                    }
-                                    else -> Unit
-                                }
-                            }
-                        }
-                    client.connect(joinInfo, displayName)
-                }
-            }
-        }
-    }
-
-    fun leaveTogether() {
-        guestEventsJob?.cancel()
-        guestEventsJob = null
-        togetherTickerJob?.cancel()
-        togetherTickerJob = null
-        togetherJob?.cancel()
-
-        val serverToStop = togetherServer
-        togetherServer = null
-        val clientToStop = togetherClient
-        togetherClient = null
-        togetherHostingCode = null
-        togetherHostingSessionId = null
-
-        togetherJob = scope.launch(Dispatchers.IO) {
-            togetherMutex.withLock {
-                try {
-                    com.pokerlanka.mixora.together.TogetherLanDiscovery.unregisterRoom()
-                } catch (e: Exception) {
-                    Timber.tag(TAG).e(e, "Error unregistering room on leave")
-                }
-                try {
-                    serverToStop?.stop()
-                } catch (e: Exception) {
-                    Timber.tag(TAG).e(e, "Error stopping server on leave")
-                }
-                try {
-                    clientToStop?.disconnect()
-                } catch (e: Exception) {
-                    Timber.tag(TAG).e(e, "Error disconnecting client on leave")
-                }
-                withContext(Dispatchers.Main) {
-                    togetherSessionState.value = com.pokerlanka.mixora.together.TogetherSessionState.Idle
-                }
-            }
-        }
-    }
-
-    fun updateTogetherSettings(settings: com.pokerlanka.mixora.together.TogetherRoomSettings) {
-        togetherHostingSettings = settings
-        scope.launch(Dispatchers.IO) {
-            togetherServer?.updateSettings(settings)
-            withContext(Dispatchers.Main) {
-                updateAndBroadcastTogetherRoomState()
-            }
-        }
-    }
-
-    fun approveTogetherParticipant(
-        participantId: String,
-        approved: Boolean,
-    ) {
-        scope.launch(Dispatchers.IO) {
-            togetherServer?.approveParticipant(participantId, approved)
-            withContext(Dispatchers.Main) {
-                updateAndBroadcastTogetherRoomState()
-            }
-        }
-    }
-
-    fun kickTogetherParticipant(participantId: String) {
-        scope.launch(Dispatchers.IO) {
-            togetherServer?.kickParticipant(participantId)
-            withContext(Dispatchers.Main) {
-                updateAndBroadcastTogetherRoomState()
-            }
-        }
-    }
-
-    fun banTogetherParticipant(participantId: String) {
-        scope.launch(Dispatchers.IO) {
-            togetherServer?.banParticipant(participantId)
-            withContext(Dispatchers.Main) {
-                updateAndBroadcastTogetherRoomState()
-            }
-        }
-    }
-
-    fun transferTogetherHostOwnership(participantId: String) {
-        scope.launch(Dispatchers.IO) {
-            togetherServer?.transferHostOwnership(participantId)
-            withContext(Dispatchers.Main) {
-                updateAndBroadcastTogetherRoomState()
-            }
-        }
-    }
-
-    fun requestTogetherControl(action: com.pokerlanka.mixora.together.ControlAction) {
-        val state = togetherSessionState.value as? com.pokerlanka.mixora.together.TogetherSessionState.Joined ?: return
-        togetherClient?.requestControl(state.sessionId, action)
-    }
-
-    fun requestTogetherAddTrack(
-        track: com.pokerlanka.mixora.together.TogetherTrack,
-        mode: com.pokerlanka.mixora.together.AddTrackMode,
-    ) {
-        val state = togetherSessionState.value as? com.pokerlanka.mixora.together.TogetherSessionState.Joined ?: return
-        togetherClient?.requestAddTrack(state.sessionId, track, mode)
-    }
-
-    fun isJoinedTogetherGuest(): Boolean {
-        val state = togetherSessionState.value as? com.pokerlanka.mixora.together.TogetherSessionState.Joined ?: return false
-        return state.role is com.pokerlanka.mixora.together.TogetherRole.Guest
-    }
 
     private lateinit var connectivityManager: ConnectivityManager
     lateinit var connectivityObserver: NetworkConnectivityObserver
@@ -911,7 +415,6 @@ class MusicService :
 
     private fun isIncognito(): Boolean = dataStore.get(IncognitoModeKey, false)
 
-    private var scrobbleManager: ScrobbleManager? = null
 
     val automixItems = MutableStateFlow<List<MediaItem>>(emptyList())
 
@@ -1093,13 +596,6 @@ class MusicService :
         player = createExoPlayer(prefs = startupPrefs!!)
         player.addListener(this@MusicService)
 
-        scope.launch {
-            currentMediaMetadata.collect {
-                if (togetherServer != null) {
-                    updateAndBroadcastTogetherRoomState()
-                }
-            }
-        }
         sleepTimer =
             SleepTimer(scope, player) { multiplier ->
                 sleepTimerVolumeMultiplier.value = multiplier
@@ -1380,66 +876,6 @@ class MusicService :
                 _playerFlow.value = newPlayer
 
                 Timber.tag("MusicService").i("Player recreated with AudioTrackPlaybackParams: $useAudioTrackParams")
-            }
-
-        combine(
-            dataStore.data.map { it[EnableLastFMScrobblingKey] ?: false },
-            dataStore.data.map { it[IncognitoModeKey] ?: false },
-        ) { enabled, incognito ->
-            enabled && !incognito
-        }
-            .debounce(300)
-            .distinctUntilChanged()
-            .collect(scope) { enabled ->
-                if (enabled && scrobbleManager == null) {
-                    val delayPercent = dataStore.get(ScrobbleDelayPercentKey, LastFM.DEFAULT_SCROBBLE_DELAY_PERCENT)
-                    val minSongDuration =
-                        dataStore.get(ScrobbleMinSongDurationKey, LastFM.DEFAULT_SCROBBLE_MIN_SONG_DURATION)
-                    val delaySeconds = dataStore.get(ScrobbleDelaySecondsKey, LastFM.DEFAULT_SCROBBLE_DELAY_SECONDS)
-                    scrobbleManager =
-                        ScrobbleManager(
-                            scope,
-                            minSongDuration = minSongDuration,
-                            scrobbleDelayPercent = delayPercent,
-                            scrobbleDelaySeconds = delaySeconds,
-                        )
-                    scrobbleManager?.useNowPlaying = dataStore.get(LastFMUseNowPlaying, false)
-                } else if (!enabled && scrobbleManager != null) {
-                    scrobbleManager?.destroy()
-                    scrobbleManager = null
-                }
-            }
-
-        dataStore.data
-            .map { it[IncognitoModeKey] ?: false }
-            .distinctUntilChanged()
-            .collect(scope) { incognito ->
-                if (incognito && togetherSessionState.value !is com.pokerlanka.mixora.together.TogetherSessionState.Idle) {
-                    leaveTogether()
-                }
-            }
-
-        dataStore.data
-            .map { it[LastFMUseNowPlaying] ?: false }
-            .distinctUntilChanged()
-            .collectLatest(scope) {
-                scrobbleManager?.useNowPlaying = it
-            }
-
-        dataStore.data
-            .map { prefs ->
-                Triple(
-                    prefs[ScrobbleDelayPercentKey] ?: LastFM.DEFAULT_SCROBBLE_DELAY_PERCENT,
-                    prefs[ScrobbleMinSongDurationKey] ?: LastFM.DEFAULT_SCROBBLE_MIN_SONG_DURATION,
-                    prefs[ScrobbleDelaySecondsKey] ?: LastFM.DEFAULT_SCROBBLE_DELAY_SECONDS,
-                )
-            }.distinctUntilChanged()
-            .collect(scope) { (delayPercent, minSongDuration, delaySeconds) ->
-                scrobbleManager?.let {
-                    it.scrobbleDelayPercent = delayPercent
-                    it.minSongDuration = minSongDuration
-                    it.scrobbleDelaySeconds = delaySeconds
-                }
             }
 
         dataStore.data.map { prefs ->
@@ -2826,11 +2262,6 @@ class MusicService :
 
         setupAudioNormalization()
 
-        scrobbleManager?.onSongStop()
-        if (player.playWhenReady && player.playbackState == Player.STATE_READY) {
-            scrobbleManager?.onSongStart(player.currentMetadata, duration = player.duration)
-        }
-
         // Skip if this change was triggered by Cast sync (to prevent loops)
         if (castConnectionHandler?.isCasting?.value == true &&
             castConnectionHandler?.isSyncingFromCast != true &&
@@ -2928,10 +2359,6 @@ class MusicService :
                 Timber.tag(TAG).d("Playback successful for $mediaId, reset retry count")
             }
             scheduleCrossfade()
-        }
-
-        if (playbackState == Player.STATE_IDLE || playbackState == Player.STATE_ENDED) {
-            scrobbleManager?.onSongStop()
         }
 
         if (playbackState == Player.STATE_IDLE) {
@@ -3057,26 +2484,6 @@ class MusicService :
             } else {
                 stopWidgetUpdates()
             }
-        }
-
-        if (events.containsAny(Player.EVENT_IS_PLAYING_CHANGED)) {
-            scrobbleManager?.onPlayerStateChanged(player.isPlaying, player.currentMetadata, duration = player.duration)
-        }
-
-        if (togetherServer != null &&
-            events.containsAny(
-                Player.EVENT_MEDIA_ITEM_TRANSITION,
-                Player.EVENT_PLAYBACK_STATE_CHANGED,
-                Player.EVENT_PLAY_WHEN_READY_CHANGED,
-                Player.EVENT_IS_PLAYING_CHANGED,
-                Player.EVENT_TIMELINE_CHANGED,
-                Player.EVENT_POSITION_DISCONTINUITY,
-                Player.EVENT_REPEAT_MODE_CHANGED,
-                Player.EVENT_SHUFFLE_MODE_ENABLED_CHANGED,
-            )
-        ) {
-            updateAndBroadcastTogetherRoomState()
-            updateTogetherTicker()
         }
     }
 
@@ -3737,15 +3144,7 @@ class MusicService :
                             OkHttpDataSource.Factory(
                                 OkHttpClient
                                     .Builder()
-                                    .proxy(YouTube.proxy)
-                                    .proxyAuthenticator { _, response ->
-                                        YouTube.proxyAuth?.let { auth ->
-                                            response.request
-                                                .newBuilder()
-                                                .header("Proxy-Authorization", auth)
-                                                .build()
-                                        } ?: response.request
-                                    }.build(),
+                                    .build(),
                             ),
                         ),
                     )
@@ -4333,16 +3732,6 @@ class MusicService :
         playerSilenceProcessors.remove(player)
         initialBufferRecoveryJob?.cancel()
         controllerFuture?.let { MediaController.releaseFuture(it) }
-        runCatching {
-            runBlocking(Dispatchers.IO) {
-                togetherJob?.cancel()
-                com.pokerlanka.mixora.together.TogetherLanDiscovery.unregisterRoom()
-                togetherServer?.stop()
-                togetherServer = null
-                togetherClient?.disconnect()
-                togetherClient = null
-            }
-        }
 
         player.release()
         scope.cancel()

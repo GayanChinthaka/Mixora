@@ -848,7 +848,7 @@ fun BottomSheetPlayer(
         mutableStateOf(false)
     }
 
-    // Position update - handles local playback and Together guest
+    // Position update - handles local playback
     // When casting, we use castPosition directly to avoid sync issues
     // Use isPlaying instead of playbackState to ensure continuous updates during playback
     val isSheetCollapsed = state.isCollapsed
@@ -859,14 +859,9 @@ fun BottomSheetPlayer(
             while (isActive) {
                 delay(pollIntervalMs)
                 if (sliderPosition == null) { // Only update if user isn't dragging
-                    if (playerConnection.isTogetherGuest) {
-                        position = playerConnection.getTogetherCurrentPosition()
-                        playerConnection.getTogetherDuration().takeIf { it > 0 }?.let { duration = it }
-                    } else {
-                        position = playerConnection.player.currentPosition
-                        // Don't clobber a valid (metadata-derived) duration with 0/UNSET mid-resolve.
-                        playerConnection.player.duration.takeIf { it > 0 }?.let { duration = it }
-                    }
+                    position = playerConnection.player.currentPosition
+                    // Don't clobber a valid (metadata-derived) duration with 0/UNSET mid-resolve.
+                    playerConnection.player.duration.takeIf { it > 0 }?.let { duration = it }
                 }
             }
         }
@@ -875,30 +870,12 @@ fun BottomSheetPlayer(
     // Also update position when playback state changes (e.g., song change, seek)
     LaunchedEffect(playbackState, mediaMetadata?.id) {
         if (!isCasting) {
-            if (playerConnection.isTogetherGuest) {
-                position = playerConnection.getTogetherCurrentPosition()
-                duration = playerConnection.getTogetherDuration().takeIf { it > 0 }
-                    ?: (mediaMetadata?.duration?.takeIf { it > 0 }?.toLong()?.times(1000L))
-                    ?: C.TIME_UNSET
-            } else {
-                position = playerConnection.player.currentPosition
-                // Prefer the song's known duration (from metadata, available instantly from the restored
-                // queue) so the slider range is right even when restored paused / before the stream
-                // resolves; fall back to the player's duration once it is known.
-                duration = (mediaMetadata?.duration?.takeIf { it > 0 }?.toLong()?.times(1000L))
-                    ?: playerConnection.player.duration
-            }
-        }
-    }
-
-    LaunchedEffect(playerConnection.isTogetherGuest) {
-        if (playerConnection.isTogetherGuest) {
-            playerConnection.service.togetherSessionState.collect {
-                if (sliderPosition == null) {
-                    position = playerConnection.getTogetherCurrentPosition()
-                    playerConnection.getTogetherDuration().takeIf { it > 0 }?.let { duration = it }
-                }
-            }
+            position = playerConnection.player.currentPosition
+            // Prefer the song's known duration (from metadata, available instantly from the restored
+            // queue) so the slider range is right even when restored paused / before the stream
+            // resolves; fall back to the player's duration once it is known.
+            duration = (mediaMetadata?.duration?.takeIf { it > 0 }?.toLong()?.times(1000L))
+                ?: playerConnection.player.duration
         }
     }
 
@@ -1611,8 +1588,6 @@ fun BottomSheetPlayer(
                             if (isCasting) {
                                 castHandler?.seekTo(it)
                                 lastManualSeekTime = System.currentTimeMillis()
-                            } else if (playerConnection.isTogetherGuest) {
-                                playerConnection.seekTo(it)
                             } else {
                                 playerConnection.player.seekTo(it)
                             }

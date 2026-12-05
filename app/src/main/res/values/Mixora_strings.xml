@@ -136,14 +136,9 @@
 
     <!-- General -->
     <string name="general">General</string>
-    <string name="proxy">Proxy</string>
     <string name="set_quick_picks">Set quick picks</string>
     <string name="last_song_listened">Based on the last song you listened to</string>
     <string name="lyrics_provider_priority_desc">Drag to reorder providers by preference. Higher position means higher priority</string>
-    <string name="config_proxy">Configure proxy</string>
-    <string name="proxy_username">Proxy username</string>
-    <string name="proxy_password">Proxy password</string>
-    <string name="enable_authentication">Enable authentication</string>
 
     <string name="auto_radio_queue">Auto radio queue</string>
     <string name="auto_radio_queue_desc">Automatically create a radio queue when playing a song from search or home</string>
@@ -265,22 +260,7 @@
     <string name="google_cast_description">Cast audio to Chromecast and other Cast-enabled devices</string>
 
     <string name="integrations">Integrations</string>
-    <string name="username">Username</string>
-    <string name="password">Password</string>
 
-    <!-- Last.fm -->
-    <string name="scrobbling">Scrobbling</string>
-    <string name="lastfm_integration">Last.fm integration</string>
-    <string name="enable_scrobbling">Enable scrobbling</string>
-    <string name="lastfm_now_playing">Send Now Playing status</string>
-    <string name="last_fm_send_likes">Sync Loved and Unloved</string>
-    <string name="last_fm_send_likes_description">Love or unlove songs in Last.fm when you like or unlike them in Mixora</string>
-    <string name="logging_in">Logging in…</string>
-
-    <string name="scrobbling_configuration">Scrobbling configuration</string>
-    <string name="scrobble_min_track_duration">Scrobble songs longer than (seconds)</string>
-    <string name="scrobble_delay_percent">Scrobble delay (percentage)</string>
-    <string name="scrobble_delay_minutes">Scrobble delay (minutes)</string>
     <string name="hide_video_songs">Hide video songs</string>
     <string name="hide_youtube_shorts">Hide YouTube Shorts</string>
 
@@ -343,7 +323,6 @@
     <string name="copied_title">Title copied</string>
     <string name="copied_artist">Artist copied</string>
     <string name="error_playing">Playback error</string>
-    <string name="failed_to_parse_proxy">Failed to parse proxy URL</string>
 
     <!-- Playback errors -->
     <string name="error_playback_failed">Playback failed</string>
@@ -628,7 +607,6 @@
 
     <!-- Settings Screen Descriptions -->
     <string name="settings_account_desc">Account, integrations and security</string>
-    <string name="settings_mix_together_desc">Listen together in real-time with friends</string>
     <string name="settings_stats_desc">Listening habits and statistics</string>
     <string name="settings_appearance_desc">Theme, colors and visual settings</string>
     <string name="settings_player_desc">Audio quality, playback and equalizer</string>
@@ -637,7 +615,6 @@
     <string name="settings_android_auto_desc">Car media player and navigation settings</string>
     <string name="settings_storage_desc">Cache, downloads and storage usage</string>
     <string name="settings_backup_desc">Backup and restore app settings and data</string>
-    <string name="settings_proxy_desc">Network proxy settings</string>
     <string name="settings_links_desc">Open supported links in app</string>
     <string name="settings_updates_desc">Check for application updates</string>
     <string name="settings_about_desc">App version, license and links</string>

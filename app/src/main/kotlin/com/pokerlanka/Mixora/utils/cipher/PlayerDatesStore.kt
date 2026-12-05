@@ -74,7 +74,7 @@ object PlayerDatesStore {
 
     private fun fetchRemote(): String {
         val url = URL(REMOTE_URL)
-        val conn = (YouTube.proxy?.let { url.openConnection(it) } ?: url.openConnection()) as HttpURLConnection
+        val conn = url.openConnection() as HttpURLConnection
         return try {
             conn.run {
                 connectTimeout = 10_000

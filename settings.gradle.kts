@@ -28,7 +28,6 @@ rootProject.name = "Mixora"
 include(":app")
 include(":innertube")
 include(":lrclib")
-include(":lastfm")
 include(":shazamkit")
 include(":paxsenix")
 

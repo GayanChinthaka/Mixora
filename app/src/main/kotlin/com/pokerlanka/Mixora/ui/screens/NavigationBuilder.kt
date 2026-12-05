@@ -52,9 +52,7 @@ import com.pokerlanka.mixora.ui.screens.settings.BackupAndRestore
 import com.pokerlanka.mixora.ui.screens.settings.ContentSettings
 import com.pokerlanka.mixora.ui.screens.settings.DarkMode
 import com.pokerlanka.mixora.ui.screens.settings.GestureSettings
-import com.pokerlanka.mixora.ui.screens.settings.InternetSettings
 import com.pokerlanka.mixora.ui.screens.settings.LyricsSettings
-import com.pokerlanka.mixora.ui.screens.settings.MusicTogetherScreen
 import com.pokerlanka.mixora.ui.screens.settings.PalettePickerScreen
 import com.pokerlanka.mixora.ui.screens.settings.PlayerSettings
 import com.pokerlanka.mixora.ui.screens.settings.PrivacySettings
@@ -64,7 +62,6 @@ import com.pokerlanka.mixora.ui.screens.settings.StreamSourcesSettings
 import com.pokerlanka.mixora.ui.screens.settings.ThemeScreen
 import com.pokerlanka.mixora.ui.screens.settings.UpdateScreen
 import com.pokerlanka.mixora.ui.screens.settings.integrations.IntegrationScreen
-import com.pokerlanka.mixora.ui.screens.settings.integrations.LastFMSettings
 
 import com.pokerlanka.mixora.utils.rememberEnumPreference
 import com.pokerlanka.mixora.utils.rememberPreference
@@ -404,9 +401,6 @@ fun NavGraphBuilder.navigationBuilder(
         IntegrationScreen(navController)
     }
 
-    composable("settings/integrations/lastfm") {
-        LastFMSettings(navController)
-    }
 
     composable("settings/about") {
         AboutScreen(navController)
@@ -416,13 +410,7 @@ fun NavGraphBuilder.navigationBuilder(
         AiIntegrationSettings(navController)
     }
 
-    composable("settings/music_together") {
-        MusicTogetherScreen(navController)
-    }
 
-    composable("settings/internet") {
-        InternetSettings(navController)
-    }
 
     composable("settings/updates") {
         UpdateScreen(navController)

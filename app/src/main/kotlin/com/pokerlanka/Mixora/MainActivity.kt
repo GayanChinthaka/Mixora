@@ -182,9 +182,6 @@ import com.pokerlanka.mixora.ui.component.rememberBottomSheetState
 import com.pokerlanka.mixora.ui.component.shimmer.ShimmerTheme
 import com.pokerlanka.mixora.ui.menu.YouTubeSongMenu
 import com.pokerlanka.mixora.ui.player.BottomSheetPlayer
-import com.pokerlanka.mixora.together.TogetherRole
-import com.pokerlanka.mixora.together.TogetherSessionState
-import com.pokerlanka.mixora.together.isConnectedToSession
 import com.pokerlanka.mixora.ui.screens.Screens
 import com.pokerlanka.mixora.ui.screens.navigationBuilder
 import com.pokerlanka.mixora.ui.screens.settings.DarkMode
@@ -911,44 +908,6 @@ class MainActivity : ComponentActivity() {
                                                             contentDescription = stringResource(R.string.incognito_mode),
                                                             tint = MaterialTheme.colorScheme.onSurfaceVariant,
                                                             modifier = Modifier.size(24.dp),
-                                                        )
-                                                    }
-                                                }
-                                            }
-
-                                            val togetherState = playerConnection?.service?.togetherSessionState?.collectAsStateWithLifecycle()?.value
-                                            if (togetherState?.isConnectedToSession == true) {
-                                                val isHost = togetherState is TogetherSessionState.Hosting ||
-                                                    (togetherState is TogetherSessionState.Joined && togetherState.role is TogetherRole.Host)
-                                                Surface(
-                                                    onClick = {
-                                                        navController.navigate("settings/music_together")
-                                                    },
-                                                    shape = CircleShape,
-                                                    color = MaterialTheme.colorScheme.primaryContainer,
-                                                    contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
-                                                    modifier = Modifier.padding(end = 4.dp),
-                                                ) {
-                                                    Row(
-                                                        verticalAlignment = Alignment.CenterVertically,
-                                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
-                                                    ) {
-                                                        Box(
-                                                            modifier = Modifier
-                                                                .size(7.dp)
-                                                                .background(Color(0xFF4CAF50), CircleShape),
-                                                        )
-                                                        Spacer(modifier = Modifier.width(6.dp))
-                                                        Icon(
-                                                            painter = painterResource(R.drawable.group),
-                                                            contentDescription = null,
-                                                            modifier = Modifier.size(16.dp),
-                                                        )
-                                                        Spacer(modifier = Modifier.width(4.dp))
-                                                        Text(
-                                                            text = if (isHost) "Together (Host)" else "Together (Guest)",
-                                                            style = MaterialTheme.typography.labelSmall,
-                                                            fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold,
                                                         )
                                                     }
                                                 }

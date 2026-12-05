@@ -58,21 +58,6 @@ fun IntegrationScreen(
             .padding(horizontal = 16.dp),
     ) {
         IntegrationCard(
-            title = stringResource(R.string.scrobbling),
-            items = listOf(
-                IntegrationCardItem(
-                    icon = painterResource(R.drawable.music_note),
-                    title = { Text(stringResource(R.string.lastfm_integration)) },
-                    onClick = {
-                        navController.navigate("settings/integrations/lastfm")
-                    }
-                )
-            )
-        )
-
-        Spacer(modifier = Modifier.height(16.dp))
-
-        IntegrationCard(
             title = stringResource(R.string.lyrics_services),
             items = listOf(
                 IntegrationCardItem(

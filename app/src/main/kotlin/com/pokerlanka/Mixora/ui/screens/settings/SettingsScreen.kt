@@ -101,12 +101,6 @@ fun SettingsScreen(
                             onClick = { navController.navigate("settings/account") }
                         ),
                         Material3SettingsItem(
-                            icon = painterResource(R.drawable.group),
-                            title = { Text(stringResource(R.string.music_together)) },
-                            description = { Text(stringResource(R.string.settings_mix_together_desc)) },
-                            onClick = { navController.navigate("settings/music_together") }
-                        ),
-                        Material3SettingsItem(
                             icon = painterResource(R.drawable.stats),
                             title = { Text(stringResource(R.string.stats)) },
                             description = { Text(stringResource(R.string.settings_stats_desc)) },
@@ -211,14 +205,6 @@ fun SettingsScreen(
                 Material3SettingsGroup(
                     title = stringResource(R.string.settings_section_system),
                     items = buildList {
-                        add(
-                            Material3SettingsItem(
-                                icon = painterResource(R.drawable.wifi_proxy),
-                                title = { Text(stringResource(R.string.proxy)) },
-                                description = { Text(stringResource(R.string.settings_proxy_desc)) },
-                                onClick = { navController.navigate("settings/internet") }
-                            )
-                        )
                         if (isAndroid12OrLater) {
                             add(
                                 Material3SettingsItem(
