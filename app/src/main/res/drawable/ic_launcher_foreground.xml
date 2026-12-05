@@ -12,21 +12,20 @@
     android:viewportWidth="432"
     android:viewportHeight="432">
 
-    <!-- Outline of the play triangle -->
+    <!-- Outer circular ring (YouTube Music style) -->
     <path
-        android:pathData="M173.26,130.36L297.42,204.85A13,13 0 0 1 297.42,227.15L173.26,301.64A18,18 0 0 1 146,286.21L146,145.79A18,18 0 0 1 173.26,130.36Z"
+        android:pathData="M216,216m-118,0a118,118 0 1,0 236,0a118,118 0 1,0 -236,0"
         android:strokeColor="#FFFFFFFF"
-        android:strokeWidth="18"
-        android:strokeLineJoin="round" />
+        android:strokeWidth="14" />
 
-    <!-- Three bars, parallel to the lower edge -->
-    <path
-        android:pathData="M170,257.1L255.87,205.58L273.37,216.08L170,278.1Z"
-        android:fillColor="#FFFFFFFF" />
-    <path
-        android:pathData="M170,221.1L225.87,187.58L243.37,198.08L170,242.1Z"
-        android:fillColor="#FFFFFFFF" />
-    <path
-        android:pathData="M170,185.1L195.87,169.58L213.37,180.08L170,206.1Z"
-        android:fillColor="#FFFFFFFF" />
+    <!-- Flow mark at 1:1 Flow size, optically centered in the ring -->
+    <group
+        android:scaleX="3.20"
+        android:scaleY="3.20"
+        android:translateX="-136.00"
+        android:translateY="-253.92">
+        <path
+            android:fillColor="#FFFFFFFF"
+            android:pathData="m 68.428411,139.90424 c 1.315932,0 33.244569,-1.59297 33.244569,-1.59297 0,0 -0.0956,-4.54527 -0.0693,-4.7789 0.1804,-1.60212 1.61436,-1.80297 3.46298,-0.6926 0,0 20.36032,12.27861 21.33193,12.81301 0.97161,0.5344 1.67207,1.91087 -0.0693,2.97816 -1.74137,1.06729 -20.52057,11.98285 -21.19341,12.25894 -0.67284,0.27609 -3.35501,1.31693 -3.38506,-0.47616 l -0.0779,-4.64904 -17.107099,-1.59297 17.107099,-1.66223 v -3.53224 l -24.448607,-2.07778 24.379347,-1.80075 v -3.46298 z" />
+    </group>
 </vector>
