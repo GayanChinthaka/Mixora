@@ -23,6 +23,7 @@ plugins {
     alias(libs.plugins.kotlin.ksp)
     alias(libs.plugins.compose.compiler)
     alias(libs.plugins.kotlin.serialization)
+    alias(libs.plugins.baselineprofile)
 }
 
 kotlin {
@@ -286,8 +287,17 @@ dependencies {
 
     implementation(libs.timber)
 
+    // Applies the baseline profile at install time, including for sideloaded APKs that skip Play's cloud profiles.
+    implementation(libs.androidx.profileinstaller)
+    baselineProfile(project(":benchmark"))
+
     testImplementation(libs.junit)
     testImplementation(libs.robolectric)
     testImplementation(libs.androidx.test.core)
     testImplementation(libs.ktor.client.mock)
+}
+
+// One profile for every flavor (foss, gms, izzy): they run the same startup and UI code.
+baselineProfile {
+    mergeIntoMain = true
 }

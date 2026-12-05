@@ -30,6 +30,7 @@ include(":innertube")
 include(":lrclib")
 include(":shazamkit")
 include(":paxsenix")
+include(":benchmark")
 
 // Use a local copy of NewPipe Extractor by uncommenting the lines below.
 // We assume, that Mixora and NewPipe Extractor have the same parent directory.
