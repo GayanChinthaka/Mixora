@@ -167,9 +167,9 @@
 -keep class kotlin.reflect.** { *; }
 -dontwarn kotlin.reflect.**
 
-## Ktor Serialization
--keep class io.ktor.** { *; }
--keepclassmembers class io.ktor.** { *; }
+## Ktor
+# Ktor ships its own R8 rules (engines loaded through ServiceLoader, AtomicFU fields).
+# Keeping every Ktor class here stopped R8 from removing the unused ones.
 -dontwarn io.ktor.**
 
 

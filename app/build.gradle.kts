@@ -300,4 +300,7 @@ dependencies {
 // One profile for every flavor (foss, gms, izzy): they run the same startup and UI code.
 baselineProfile {
     mergeIntoMain = true
+    // Puts the classes used at startup together at the front of the dex files, so a cold start
+    // reads fewer pages from disk. Uses startup-prof.txt.
+    dexLayoutOptimization = true
 }
