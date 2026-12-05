@@ -263,7 +263,7 @@ fun LyricsMenu(
         ),
     ) {
         item {
-            val isThumbnailBackground = lyricsBackgroundStyle == LyricsBackgroundStyle.THUMBNAIL
+            val isThumbnailBackground = lyricsBackgroundStyle != LyricsBackgroundStyle.THEME
             val backgroundTileContentColor =
                 if (isThumbnailBackground) {
                     MaterialTheme.colorScheme.onPrimaryContainer
@@ -279,7 +279,11 @@ fun LyricsMenu(
                                 Icon(
                                     painter =
                                         painterResource(
-                                            if (isThumbnailBackground) R.drawable.insert_photo else R.drawable.palette,
+                                            when (lyricsBackgroundStyle) {
+                                                LyricsBackgroundStyle.THEME -> R.drawable.palette
+                                                LyricsBackgroundStyle.THUMBNAIL -> R.drawable.insert_photo
+                                                LyricsBackgroundStyle.BLUR -> R.drawable.gradient
+                                            },
                                         ),
                                     contentDescription = null,
                                     modifier = Modifier.size(28.dp),
@@ -287,17 +291,18 @@ fun LyricsMenu(
                                 )
                             },
                             text =
-                                if (isThumbnailBackground) {
-                                    stringResource(R.string.lyrics_background_thumbnail)
-                                } else {
-                                    stringResource(R.string.lyrics_background_theme)
+                                when (lyricsBackgroundStyle) {
+                                    LyricsBackgroundStyle.THEME -> stringResource(R.string.lyrics_background_theme)
+                                    LyricsBackgroundStyle.THUMBNAIL -> stringResource(R.string.lyrics_background_thumbnail)
+                                    LyricsBackgroundStyle.BLUR -> stringResource(R.string.lyrics_background_blur)
                                 },
                             onClick = {
+                                // Each tap moves to the next style: Theme, Thumbnail, Blur, then back.
                                 lyricsBackgroundStyle =
-                                    if (isThumbnailBackground) {
-                                        LyricsBackgroundStyle.THEME
-                                    } else {
-                                        LyricsBackgroundStyle.THUMBNAIL
+                                    when (lyricsBackgroundStyle) {
+                                        LyricsBackgroundStyle.THEME -> LyricsBackgroundStyle.THUMBNAIL
+                                        LyricsBackgroundStyle.THUMBNAIL -> LyricsBackgroundStyle.BLUR
+                                        LyricsBackgroundStyle.BLUR -> LyricsBackgroundStyle.THEME
                                     }
                             },
                             backgroundColor =

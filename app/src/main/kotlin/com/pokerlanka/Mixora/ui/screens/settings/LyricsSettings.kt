@@ -308,6 +308,7 @@ fun LyricsSettings(
                 when (it) {
                     LyricsBackgroundStyle.THEME -> stringResource(R.string.lyrics_background_theme)
                     LyricsBackgroundStyle.THUMBNAIL -> stringResource(R.string.lyrics_background_thumbnail)
+                    LyricsBackgroundStyle.BLUR -> stringResource(R.string.lyrics_background_blur)
                 }
             },
         )
@@ -543,10 +544,10 @@ fun LyricsSettings(
                             Material3SettingsItem(
                                 icon =
                                     painterResource(
-                                        if (lyricsBackgroundStyle == LyricsBackgroundStyle.THUMBNAIL) {
-                                            R.drawable.insert_photo
-                                        } else {
-                                            R.drawable.palette
+                                        when (lyricsBackgroundStyle) {
+                                            LyricsBackgroundStyle.THEME -> R.drawable.palette
+                                            LyricsBackgroundStyle.THUMBNAIL -> R.drawable.insert_photo
+                                            LyricsBackgroundStyle.BLUR -> R.drawable.gradient
                                         },
                                     ),
                                 title = { Text(stringResource(R.string.lyrics_background)) },
@@ -555,6 +556,7 @@ fun LyricsSettings(
                                         when (lyricsBackgroundStyle) {
                                             LyricsBackgroundStyle.THEME -> stringResource(R.string.lyrics_background_theme_desc)
                                             LyricsBackgroundStyle.THUMBNAIL -> stringResource(R.string.lyrics_background_thumbnail_desc)
+                                            LyricsBackgroundStyle.BLUR -> stringResource(R.string.lyrics_background_blur_desc)
                                         },
                                     )
                                 },

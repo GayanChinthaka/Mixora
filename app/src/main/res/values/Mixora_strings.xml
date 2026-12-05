@@ -67,8 +67,6 @@
         <item quantity="other">%d times</item>
     </plurals>
 
-    <string name="seek_forward_dynamic">+%1$d seconds forward</string>
-    <string name="seek_backward_dynamic">-%1$d seconds backward</string>
     <string name="seek_forward_accumulated">+%1$d seconds &gt;&gt;&gt;</string>
     <string name="seek_backward_accumulated">&lt;&lt;&lt; -%1$d seconds</string>
 
@@ -92,7 +90,9 @@
     <string name="lyrics_background_theme">Theme</string>
     <string name="lyrics_background_theme_desc">Follow the app theme</string>
     <string name="lyrics_background_thumbnail">Thumbnail</string>
-    <string name="lyrics_background_thumbnail_desc">Blurred album art behind the lyrics</string>
+    <string name="lyrics_background_thumbnail_desc">Album art behind the lyrics</string>
+    <string name="lyrics_background_blur">Blur</string>
+    <string name="lyrics_background_blur_desc">Blurred album art behind the lyrics</string>
     <string name="lyrics_text_size">Lyrics text size</string>
     <string name="lyrics_line_spacing">Lyrics line spacing</string>
     <string name="enable_lrclib_desc">Community-driven synchronized lyrics database</string>
@@ -510,7 +510,6 @@
     <string name="android_auto_search_local_songs_limit_desc">Limit the number of local songs shown in the search results. It is recommended to not set unlimited to prevent memory crashes</string>
 
     <!-- Stats time transfer -->
-    <string name="song_dropdown_more_results">Keep typing to narrow results (%d more)</string>
 
     <!-- Player and Audio Settings -->
     <string name="autoplay">Autoplay</string>
@@ -644,14 +643,8 @@
     <string name="cache_songs">Cache Songs</string>
     <string name="selection">Selection</string>
     <string name="lyrics_services">Lyrics Services</string>
-    <string name="auto_connect">Auto Connect</string>
-    <string name="connecting">Connecting...</string>
     <string name="connected">Connected</string>
     <string name="not_configured">Setup Required</string>
-    <string name="token_input_label">User / ARL Token</string>
-    <string name="setup_required_title">Setup Required</string>
-    <string name="setup_required_desc">To enable %1$s lyrics, please connect your account or generate a token in Settings → Account → Integrations.</string>
-    <string name="set_up_now">Set Up Now</string>
     <string name="casting">Casting</string>
     <string name="failed_preview_csv">Failed to preview CSV file</string>
     <string name="no_songs_found_csv">No songs found. Invalid file, or perhaps no song matches were found.</string>

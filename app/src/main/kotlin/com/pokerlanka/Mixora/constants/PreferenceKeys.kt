@@ -111,7 +111,6 @@ val SimilarContent = booleanPreferencesKey("similarContent")
 val AutoSkipNextOnErrorKey = booleanPreferencesKey("autoSkipNextOnError")
 val AutoplayKey = booleanPreferencesKey("autoplay")
 @Deprecated("Task clear always stops playback and dismisses notification by default")
-val StopMusicOnTaskClearKey = booleanPreferencesKey("stopMusicOnTaskClear")
 val ShufflePlaylistFirstKey = booleanPreferencesKey("shufflePlaylistFirst")
 val PreventDuplicateTracksInQueueKey = booleanPreferencesKey("preventDuplicateTracksInQueue")
 val CrossfadeEnabledKey = booleanPreferencesKey("crossfadeEnabled")
@@ -352,6 +351,7 @@ val LyricsBackgroundStyleKey = stringPreferencesKey("lyricsBackgroundStyle")
 enum class LyricsBackgroundStyle {
     THEME,
     THUMBNAIL,
+    BLUR,
 }
 
 val PlayerVolumeKey = floatPreferencesKey("playerVolume")

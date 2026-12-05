@@ -16,7 +16,10 @@ import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.material3.ColorScheme
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
+import androidx.compose.material3.MaterialExpressiveTheme
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.MotionScheme
 import androidx.compose.material3.dynamicDarkColorScheme
 import androidx.compose.material3.dynamicLightColorScheme
 import androidx.compose.runtime.Composable
@@ -48,6 +51,7 @@ data class ThemeSeedPalette(
     val neutral: Color,
 )
 
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun MixoraTheme(
     darkTheme: Boolean = isSystemInDarkTheme(),
@@ -102,8 +106,11 @@ fun MixoraTheme(
             )
         }
 
-    MaterialTheme(
+    // Expressive motion, as in Flow: Material components (buttons, switches, sheets) use its springs.
+    // Screen-to-screen motion has its own specs in ui/utils/NavTransitions.kt.
+    MaterialExpressiveTheme(
         colorScheme = animatedColorScheme,
+        motionScheme = MotionScheme.expressive(),
         typography = AppTypography,
         content = content,
     )

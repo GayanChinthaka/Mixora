@@ -229,7 +229,8 @@ private val LyricsThumbnailFallbackGradient =
     )
 
 /**
- * Backdrop for the inline lyrics pane in [LyricsBackgroundStyle.THUMBNAIL]: the album art blurred
+ * Backdrop for the inline lyrics pane in [LyricsBackgroundStyle.THUMBNAIL] (art shown sharp) and
+ * [LyricsBackgroundStyle.BLUR] (art blurred): the album art
  * behind a palette-derived vertical gradient, then darkened so white lyrics stay legible over any
  * artwork.
  */
@@ -237,17 +238,19 @@ private val LyricsThumbnailFallbackGradient =
 private fun LyricsThumbnailBackground(
     thumbnailUrl: String?,
     gradientColors: List<Color>,
-    disableBlur: Boolean,
+    blur: Boolean,
     modifier: Modifier = Modifier,
 ) {
     val colors = if (gradientColors.isNotEmpty()) gradientColors else LyricsThumbnailFallbackGradient
     val backgroundBrush =
-        remember(colors) {
+        remember(colors, blur) {
             Brush.verticalGradient(
                 listOf(
-                    colors.getOrElse(0) { LyricsThumbnailFallbackGradient[0] }.copy(alpha = 0.88f),
-                    colors.getOrElse(1) { LyricsThumbnailFallbackGradient[1] }.copy(alpha = 0.76f),
-                    colors.getOrElse(2) { LyricsThumbnailFallbackGradient[2] }.copy(alpha = 0.96f),
+                    // Light enough that the artwork shows through; the black layer and bottom scrim
+                    // below keep the white lyrics readable.
+                    colors.getOrElse(0) { LyricsThumbnailFallbackGradient[0] }.copy(alpha = if (blur) 0.55f else 0.35f),
+                    colors.getOrElse(1) { LyricsThumbnailFallbackGradient[1] }.copy(alpha = if (blur) 0.35f else 0.15f),
+                    colors.getOrElse(2) { LyricsThumbnailFallbackGradient[2] }.copy(alpha = if (blur) 0.75f else 0.70f),
                 ),
             )
         }
@@ -280,9 +283,9 @@ private fun LyricsThumbnailBackground(
                     modifier =
                         Modifier
                             .fillMaxSize()
-                            // Without the blur the artwork detail competes with the lyrics, so it is
-                            // pushed further back instead.
-                            .let { if (disableBlur) it.alpha(0.35f) else it.blur(46.dp).alpha(0.62f) },
+                            // Thumbnail shows the art sharp and dimmed; Blur blurs it instead. The dark
+                            // layers above keep the white lyrics readable either way.
+                            .let { if (blur) it.blur(46.dp) else it.alpha(0.85f) },
                 )
             }
         }
@@ -296,7 +299,7 @@ private fun LyricsThumbnailBackground(
             modifier =
                 Modifier
                     .fillMaxSize()
-                    .background(Color.Black.copy(alpha = 0.18f)),
+                    .background(Color.Black.copy(alpha = if (blur) 0.18f else 0.40f)),
         )
         Box(
             modifier =
@@ -337,7 +340,7 @@ fun BottomSheetPlayer(
     val lyricsBackgroundStyle by rememberEnumPreference(LyricsBackgroundStyleKey, LyricsBackgroundStyle.THEME)
 
     // Apple-Music styled lyrics backdrop: only while the lyrics pane is actually on screen.
-    val isLyricsThumbnailBg = showInlineLyrics && lyricsBackgroundStyle == LyricsBackgroundStyle.THUMBNAIL
+    val isLyricsThumbnailBg = showInlineLyrics && lyricsBackgroundStyle != LyricsBackgroundStyle.THEME
 
     var isFullScreen by rememberSaveable {
         mutableStateOf(false)
@@ -955,7 +958,7 @@ fun BottomSheetPlayer(
                     LyricsThumbnailBackground(
                         thumbnailUrl = mediaMetadata?.thumbnailUrl,
                         gradientColors = gradientColors,
-                        disableBlur = disableBlur,
+                        blur = lyricsBackgroundStyle == LyricsBackgroundStyle.BLUR,
                         modifier = backgroundAlphaModifier,
                     )
                 } else {
@@ -1968,7 +1971,7 @@ fun InlineLyricsView(
     val lyrics = remember(currentLyrics) { currentLyrics?.lyrics?.trim() }
     val lyricsBackgroundStyle by rememberEnumPreference(LyricsBackgroundStyleKey, LyricsBackgroundStyle.THEME)
     // The thumbnail backdrop is always dark, so the lyrics have to be forced light on top of it.
-    val lyricsTextColor = if (lyricsBackgroundStyle == LyricsBackgroundStyle.THUMBNAIL) Color.White else null
+    val lyricsTextColor = if (lyricsBackgroundStyle != LyricsBackgroundStyle.THEME) Color.White else null
     val context = LocalContext.current
     val database = LocalDatabase.current
     val coroutineScope = rememberCoroutineScope()

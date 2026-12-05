@@ -1835,7 +1835,7 @@ fun HomeScreen(
                                         contentPadding = PaddingValues(horizontal = 16.dp),
                                         horizontalArrangement = Arrangement.spacedBy(16.dp),
                                     ) {
-                                        items(playlists) { item ->
+                                        items(playlists.distinctBy { it.playlist.id }, key = { "home_community_playlist_${it.playlist.id}" }) { item ->
                                             CommunityPlaylistCard(
                                                 item = item,
                                                 onClick = {

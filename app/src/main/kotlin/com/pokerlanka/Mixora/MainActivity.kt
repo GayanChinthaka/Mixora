@@ -28,8 +28,6 @@ import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
-import androidx.compose.animation.slideInHorizontally
-import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.foundation.background
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Box
@@ -190,6 +188,7 @@ import com.pokerlanka.mixora.ui.theme.ColorSaver
 import com.pokerlanka.mixora.ui.theme.DefaultThemeColor
 import com.pokerlanka.mixora.ui.theme.MixoraTheme
 import com.pokerlanka.mixora.ui.theme.extractThemeColor
+import com.pokerlanka.mixora.ui.utils.NavTransitions
 import com.pokerlanka.mixora.ui.utils.appBarScrollBehavior
 import com.pokerlanka.mixora.ui.utils.resetHeightOffset
 import com.pokerlanka.mixora.utils.SearchRoutes
@@ -498,7 +497,11 @@ class MainActivity : ComponentActivity() {
                                             .crossfade(false)
                                             .build(),
                                     )
-                                val extractedColor = result.image?.toBitmap()?.extractThemeColor() ?: selectedThemeColor
+                                // Palette scans every pixel; keep it off the main thread.
+                                val extractedColor =
+                                    withContext(Dispatchers.Default) {
+                                        result.image?.toBitmap()?.extractThemeColor()
+                                    } ?: selectedThemeColor
                                 themeColorCache[song.thumbnailUrl] = extractedColor
                                 withFrameNanos { }
                                 themeColor = extractedColor
@@ -556,6 +559,17 @@ class MainActivity : ComponentActivity() {
                 val routeIndexMap = remember(navigationItems) {
                     navigationItems.mapIndexed { i, s -> s.route to i }.toMap()
                 }
+                val navTransitions =
+                    remember(routeIndexMap) {
+                        val powerManager = getSystemService(android.os.PowerManager::class.java)
+                        val activityManager = getSystemService(android.app.ActivityManager::class.java)
+                        NavTransitions(
+                            tabRoutes = routeIndexMap.keys,
+                            reducedMotion = {
+                                powerManager?.isPowerSaveMode == true || activityManager?.isLowRamDevice == true
+                            },
+                        )
+                    }
                 val tabOpenedFromShortcut =
                     remember {
                         when (intent?.action) {
@@ -1000,6 +1014,7 @@ class MainActivity : ComponentActivity() {
                                                 launchSingleTop = true
                                                 restoreState = true
                                             }
+                                            navTransitions.markTabTap(navController.currentBackStackEntry?.id)
                                         }
                                     }
                                 }
@@ -1102,6 +1117,7 @@ class MainActivity : ComponentActivity() {
                                                 launchSingleTop = true
                                                 restoreState = true
                                             }
+                                            navTransitions.markTabTap(navController.currentBackStackEntry?.id)
                                         }
                                     }
                                 }
@@ -1134,46 +1150,10 @@ class MainActivity : ComponentActivity() {
                                             NavigationTab.LIBRARY -> Screens.Library
                                             else -> Screens.Home
                                         }.route,
-                                    enterTransition = {
-                                        val currentRouteIndex = routeIndexMap[targetState.destination.route] ?: -1
-                                        val previousRouteIndex = routeIndexMap[initialState.destination.route] ?: -1
-
-                                        if (currentRouteIndex == -1 || currentRouteIndex > previousRouteIndex) {
-                                            slideInHorizontally { it / 8 } + fadeIn(tween(200))
-                                        } else {
-                                            slideInHorizontally { -it / 8 } + fadeIn(tween(200))
-                                        }
-                                    },
-                                    exitTransition = {
-                                        val currentRouteIndex = routeIndexMap[initialState.destination.route] ?: -1
-                                        val targetRouteIndex = routeIndexMap[targetState.destination.route] ?: -1
-
-                                        if (targetRouteIndex == -1 || targetRouteIndex > currentRouteIndex) {
-                                            slideOutHorizontally { -it / 8 } + fadeOut(tween(200))
-                                        } else {
-                                            slideOutHorizontally { it / 8 } + fadeOut(tween(200))
-                                        }
-                                    },
-                                    popEnterTransition = {
-                                        val currentRouteIndex = routeIndexMap[targetState.destination.route] ?: -1
-                                        val previousRouteIndex = routeIndexMap[initialState.destination.route] ?: -1
-
-                                        if (previousRouteIndex != -1 && previousRouteIndex < currentRouteIndex) {
-                                            slideInHorizontally { it / 8 } + fadeIn(tween(200))
-                                        } else {
-                                            slideInHorizontally { -it / 8 } + fadeIn(tween(200))
-                                        }
-                                    },
-                                    popExitTransition = {
-                                        val currentRouteIndex = routeIndexMap[initialState.destination.route] ?: -1
-                                        val targetRouteIndex = routeIndexMap[targetState.destination.route] ?: -1
-
-                                        if (currentRouteIndex != -1 && currentRouteIndex < targetRouteIndex) {
-                                            slideOutHorizontally { -it / 8 } + fadeOut(tween(200))
-                                        } else {
-                                            slideOutHorizontally { it / 8 } + fadeOut(tween(200))
-                                        }
-                                    },
+                                    enterTransition = navTransitions.enter,
+                                    exitTransition = navTransitions.exit,
+                                    popEnterTransition = navTransitions.popEnter,
+                                    popExitTransition = navTransitions.popExit,
                                     modifier = Modifier.nestedScroll(topAppBarScrollBehavior.nestedScrollConnection),
                                 ) {
                                     navigationBuilder(

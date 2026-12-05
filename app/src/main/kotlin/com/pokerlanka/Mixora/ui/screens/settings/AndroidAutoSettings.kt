@@ -247,7 +247,7 @@ fun AndroidAutoSettings(
                 title = { Text(stringResource(R.string.android_auto_target_playlist)) },
                 text = {
                     androidx.compose.foundation.lazy.LazyColumn {
-                        items(playlistOptions) { value ->
+                        items(playlistOptions, key = { "android_auto_target_$it" }) { value ->
                             Row(
                                 verticalAlignment = Alignment.CenterVertically,
                                 modifier = Modifier

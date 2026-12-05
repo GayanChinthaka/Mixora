@@ -41,8 +41,8 @@ android {
         applicationId = applicationIdOverride ?: baseApplicationId
         minSdk = 26
         targetSdk = 36
-        versionCode = 181
-        versionName = "1.8.1"
+        versionCode = 183
+        versionName = "1.8.3"
         resValue("string", "app_name", appNameOverride ?: "Mixora")
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
@@ -195,6 +195,10 @@ android {
             excludes += "META-INF/io.netty.versions.properties"
         }
     }
+}
+
+composeCompiler {
+    stabilityConfigurationFiles.add(rootProject.layout.projectDirectory.file("app/compose_stability.conf"))
 }
 
 ksp {
