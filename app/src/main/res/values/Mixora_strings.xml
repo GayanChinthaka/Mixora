@@ -259,7 +259,6 @@
     <string name="google_cast">Google Cast</string>
     <string name="google_cast_description">Cast audio to Chromecast and other Cast-enabled devices</string>
 
-    <string name="integrations">Integrations</string>
 
     <string name="hide_video_songs">Hide video songs</string>
     <string name="hide_youtube_shorts">Hide YouTube Shorts</string>
@@ -621,15 +620,9 @@
     <!-- Account & Login UI Strings -->
     <string name="show_more_content_desc">Show more content on home and search</string>
     <string name="sync_youtube_desc">Sync your history and likes with YouTube</string>
-    <string name="integrations_desc">Manage external service integrations</string>
     <string name="ai_integration_desc">Provider and model for lyrics romanization</string>
     <string name="privacy_desc">Manage your data and privacy settings</string>
     <string name="advanced_login">Advanced Login</string>
-    <string name="saved_accounts">Saved Accounts</string>
-    <string name="no_saved_accounts">No saved accounts</string>
-    <string name="remove_account">Remove Account</string>
-    <string name="save_current_account">Save Current Account</string>
-    <string name="add_another_account">Add Another Account</string>
 
     <!-- About & Updates -->
     <string name="developer">Developer</string>
@@ -642,9 +635,6 @@
     <!-- Player, Cache, Selection & Backup -->
     <string name="cache_songs">Cache Songs</string>
     <string name="selection">Selection</string>
-    <string name="lyrics_services">Lyrics Services</string>
-    <string name="connected">Connected</string>
-    <string name="not_configured">Setup Required</string>
     <string name="casting">Casting</string>
     <string name="failed_preview_csv">Failed to preview CSV file</string>
     <string name="no_songs_found_csv">No songs found. Invalid file, or perhaps no song matches were found.</string>

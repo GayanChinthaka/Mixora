@@ -13,8 +13,6 @@ import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
-import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -27,8 +25,6 @@ import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -36,39 +32,31 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.LargeFlexibleTopAppBar
 import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedIconButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SegmentedListItem
-import androidx.compose.material3.SheetValue
-import androidx.compose.material3.SplitButtonDefaults
-import androidx.compose.material3.SplitButtonLayout
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBarDefaults
-import androidx.compose.material3.rememberBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -83,11 +71,13 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.datastore.preferences.core.Preferences
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation.NavController
 import coil3.compose.AsyncImage
 import com.pokerlanka.innertube.utils.parseCookieString
+import com.pokerlanka.mixora.App
 import com.pokerlanka.mixora.LocalPlayerAwareWindowInsets
 import com.pokerlanka.mixora.R
 import com.pokerlanka.mixora.constants.AccountChannelHandleKey
@@ -95,30 +85,56 @@ import com.pokerlanka.mixora.constants.AccountEmailKey
 import com.pokerlanka.mixora.constants.AccountNameKey
 import com.pokerlanka.mixora.constants.DataSyncIdKey
 import com.pokerlanka.mixora.constants.InnerTubeCookieKey
-import com.pokerlanka.mixora.constants.SavedAccountsKey
 import com.pokerlanka.mixora.constants.UseLoginForBrowse
 import com.pokerlanka.mixora.constants.VisitorDataKey
 import com.pokerlanka.mixora.constants.YtmSyncKey
 import com.pokerlanka.mixora.ui.component.IconButton
 import com.pokerlanka.mixora.ui.component.TokenEditorDialog
-import com.pokerlanka.mixora.ui.utils.appBarScrollBehavior
-import com.pokerlanka.mixora.ui.utils.backToMain
-import com.pokerlanka.mixora.utils.SavedAccount
-import com.pokerlanka.mixora.utils.decodeSavedAccounts
-import com.pokerlanka.mixora.utils.encodeSavedAccounts
-import com.pokerlanka.mixora.utils.rememberPreference
 import com.pokerlanka.mixora.ui.screens.Screens
+import com.pokerlanka.mixora.ui.utils.backToMain
+import com.pokerlanka.mixora.utils.dataStore
+import com.pokerlanka.mixora.utils.safeDataStoreEdit
 import com.pokerlanka.mixora.viewmodels.HomeViewModel
-import java.util.UUID
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.runBlocking
 
 private val AccountContentMaxWidth = 840.dp
 private val AvatarSize = 72.dp
 private val RowIconSize = 40.dp
 
+/** Narrower than the default, so "Advanced Login" fits in half of a phone-width card. */
+private val AccountButtonPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp)
+
+/** The preferences this page shows, read as one value so the page has them before its first frame. */
 @Immutable
-private data class SavedAccountCollection(
-    val accounts: List<SavedAccount>,
-)
+private data class AccountPreferences(
+    val innerTubeCookie: String,
+    val visitorData: String,
+    val dataSyncId: String,
+    val accountName: String,
+    val accountEmail: String,
+    val accountChannelHandle: String,
+    val useLoginForBrowse: Boolean,
+    val ytmSync: Boolean,
+) {
+    val isLoggedIn: Boolean = "SAPISID" in parseCookieString(innerTubeCookie)
+}
+
+private fun Preferences.toAccountPreferences() =
+    AccountPreferences(
+        innerTubeCookie = this[InnerTubeCookieKey].orEmpty(),
+        visitorData = this[VisitorDataKey].orEmpty(),
+        dataSyncId = this[DataSyncIdKey].orEmpty(),
+        accountName = this[AccountNameKey].orEmpty(),
+        accountEmail = this[AccountEmailKey].orEmpty(),
+        accountChannelHandle = this[AccountChannelHandleKey].orEmpty(),
+        useLoginForBrowse = this[UseLoginForBrowse] ?: true,
+        ytmSync = this[YtmSyncKey] ?: true,
+    )
 
 @Composable
 fun AccountSettings(
@@ -127,7 +143,8 @@ fun AccountSettings(
     latestVersionName: String = "",
 ) {
     val context = LocalContext.current
-    val scrollBehavior = appBarScrollBehavior()
+    val coroutineScope = rememberCoroutineScope()
+    val scrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
 
     val accountLabel = stringResource(R.string.account)
     val generalLabel = "General"
@@ -135,24 +152,26 @@ fun AccountSettings(
     val miscLabel = "Misc"
     val loginLabel = stringResource(R.string.login)
 
-    val (accountNamePref, onAccountNameChange) = rememberPreference(AccountNameKey, "")
-    val (accountEmail, onAccountEmailChange) = rememberPreference(AccountEmailKey, "")
-    val (accountChannelHandle, onAccountChannelHandleChange) = rememberPreference(AccountChannelHandleKey, "")
-    val (innerTubeCookie, onInnerTubeCookieChange) = rememberPreference(InnerTubeCookieKey, "")
-    val (visitorData, onVisitorDataChange) = rememberPreference(VisitorDataKey, "")
-    val (dataSyncId, onDataSyncIdChange) = rememberPreference(DataSyncIdKey, "")
-    val (useLoginForBrowse, onUseLoginForBrowseChange) = rememberPreference(UseLoginForBrowse, true)
-    val (ytmSync, onYtmSyncChange) = rememberPreference(YtmSyncKey, true)
-    val (savedAccountsJson, onSavedAccountsJsonChange) = rememberPreference(SavedAccountsKey, "")
-    val savedAccounts =
-        remember(savedAccountsJson) {
-            SavedAccountCollection(decodeSavedAccounts(savedAccountsJson))
+    // rememberPreference reports its default for the first frame, so this page used to draw as
+    // logged out and then grow the General section while it slid in, on every visit and every
+    // return from a sub-page. DataStore already holds these in memory: read them before the first
+    // frame instead.
+    val preferencesFlow =
+        remember(context) {
+            context.dataStore.data
+                .map { it.toAccountPreferences() }
+                .distinctUntilChanged()
         }
+    val initialPreferences = remember(preferencesFlow) { runBlocking(Dispatchers.IO) { preferencesFlow.first() } }
+    val preferences by preferencesFlow.collectAsStateWithLifecycle(initialPreferences)
+    val isLoggedIn = preferences.isLoggedIn
 
-    val isLoggedIn =
-        remember(innerTubeCookie) {
-            "SAPISID" in parseCookieString(innerTubeCookie)
-        }
+    fun <T> setPreference(
+        key: Preferences.Key<T>,
+        value: T,
+    ) {
+        coroutineScope.launch { context.safeDataStoreEdit { it[key] = value } }
+    }
 
     // Reuse Home's instance: a fresh one would rerun auto sync and the account fetch from its init.
     val homeEntry =
@@ -162,45 +181,16 @@ fun AccountSettings(
     val viewModel: HomeViewModel = if (homeEntry != null) hiltViewModel(homeEntry) else hiltViewModel()
     val accountNameFromViewModel by viewModel.accountName.collectAsStateWithLifecycle()
     val accountImageUrl by viewModel.accountImageUrl.collectAsStateWithLifecycle()
-    
+
     val displayName =
         when {
             accountNameFromViewModel != "Guest" -> accountNameFromViewModel
-            accountNamePref.isNotBlank() -> accountNamePref
+            preferences.accountName.isNotBlank() -> preferences.accountName
             isLoggedIn -> accountLabel
             else -> loginLabel
         }
 
     var showTokenEditor by remember { mutableStateOf(false) }
-    var showAccountSwitcher by remember { mutableStateOf(false) }
-
-    val saveCurrentAccount: () -> Unit = {
-        val existing = decodeSavedAccounts(savedAccountsJson)
-        if (isLoggedIn && existing.none { it.innerTubeCookie == innerTubeCookie }) {
-            val newAccount =
-                SavedAccount(
-                    id = UUID.randomUUID().toString(),
-                    name = if (accountNameFromViewModel != "Guest") accountNameFromViewModel else accountNamePref,
-                    email = accountEmail,
-                    channelHandle = accountChannelHandle,
-                    innerTubeCookie = innerTubeCookie,
-                    visitorData = visitorData,
-                    dataSyncId = dataSyncId,
-                    ytmSync = ytmSync,
-                    selectedYtmPlaylists = "",
-                )
-            onSavedAccountsJsonChange(encodeSavedAccounts(existing + newAccount))
-        }
-    }
-
-    val switchToAccount: (SavedAccount) -> Unit = { account ->
-        viewModel.switchToAccount(account)
-    }
-
-    val removeAccount: (SavedAccount) -> Unit = { account ->
-        val existing = decodeSavedAccounts(savedAccountsJson)
-        onSavedAccountsJsonChange(encodeSavedAccounts(existing.filter { it.id != account.id }))
-    }
 
     Scaffold(
         modifier =
@@ -269,20 +259,12 @@ fun AccountSettings(
                     AccountSummaryCard(
                         isLoggedIn = isLoggedIn,
                         accountName = displayName,
-                        accountEmail = accountEmail,
-                        accountHandle = accountChannelHandle,
+                        accountEmail = preferences.accountEmail,
+                        accountHandle = preferences.accountChannelHandle,
                         accountImageUrl = accountImageUrl,
-                        accountSwitcherEnabled = true,
-                        onPrimaryAction = {
-                            if (isLoggedIn) {
-                                navController.navigate("account")
-                            } else {
-                                navController.navigate("login")
-                            }
-                        },
-                        onSecondaryAction = { showTokenEditor = true },
-                        onLogout = { onInnerTubeCookieChange("") },
-                        onOpenAccountSwitcher = { showAccountSwitcher = true },
+                        onLogin = { navController.navigate("login") },
+                        onLogout = { coroutineScope.launch { App.forgetAccount(context) } },
+                        onAdvancedLogin = { showTokenEditor = true },
                     )
                 }
 
@@ -297,8 +279,8 @@ fun AccountSettings(
                                 icon = painterResource(R.drawable.add_circle),
                                 title = stringResource(R.string.more_content),
                                 subtitle = stringResource(R.string.show_more_content_desc),
-                                checked = useLoginForBrowse,
-                                onCheckedChange = onUseLoginForBrowseChange,
+                                checked = preferences.useLoginForBrowse,
+                                onCheckedChange = { setPreference(UseLoginForBrowse, it) },
                                 index = 0,
                                 count = 2,
                             )
@@ -307,8 +289,8 @@ fun AccountSettings(
                                 icon = painterResource(R.drawable.cached),
                                 title = stringResource(R.string.yt_sync),
                                 subtitle = stringResource(R.string.sync_youtube_desc),
-                                checked = ytmSync,
-                                onCheckedChange = onYtmSyncChange,
+                                checked = preferences.ytmSync,
+                                onCheckedChange = { setPreference(YtmSyncKey, it) },
                                 index = 1,
                                 count = 2,
                             )
@@ -319,21 +301,12 @@ fun AccountSettings(
                 item {
                     ExpressiveSectionCard(title = integrationLabel) {
                         ExpressiveActionRow(
-                            icon = painterResource(R.drawable.integration),
-                            title = stringResource(R.string.integrations),
-                            subtitle = stringResource(R.string.integrations_desc),
-                            onClick = { navController.navigate("settings/integrations") },
-                            index = 0,
-                            count = 2,
-                        )
-
-                        ExpressiveActionRow(
                             icon = painterResource(R.drawable.discover_tune),
                             title = stringResource(R.string.ai_integration),
                             subtitle = stringResource(R.string.ai_integration_desc),
                             onClick = { navController.navigate("settings/ai_integration") },
-                            index = 1,
-                            count = 2,
+                            index = 0,
+                            count = 1,
                         )
                     }
                 }
@@ -350,42 +323,25 @@ fun AccountSettings(
                         )
                     }
                 }
-
             }
         }
     }
 
-    if (showAccountSwitcher) {
-        AccountSwitcherSheet(
-            isLoggedIn = isLoggedIn,
-            savedAccounts = savedAccounts,
-            activeInnerTubeCookie = innerTubeCookie,
-            onSaveAccount = saveCurrentAccount,
-            onSwitchAccount = switchToAccount,
-            onRemoveAccount = removeAccount,
-            onAddAnotherAccount = {
-                showAccountSwitcher = false
-                navController.navigate("login")
-            },
-            onDismiss = { showAccountSwitcher = false },
-        )
-    }
-
     if (showTokenEditor) {
         TokenEditorDialog(
-            innerTubeCookie = innerTubeCookie,
-            visitorData = visitorData,
-            dataSyncId = dataSyncId,
-            accountNamePref = accountNamePref,
-            accountEmail = accountEmail,
-            accountChannelHandle = accountChannelHandle,
-            onInnerTubeCookieChange = onInnerTubeCookieChange,
-            onPoTokenChange = {}, 
-            onVisitorDataChange = onVisitorDataChange,
-            onDataSyncIdChange = onDataSyncIdChange,
-            onAccountNameChange = onAccountNameChange,
-            onAccountEmailChange = onAccountEmailChange,
-            onAccountChannelHandleChange = onAccountChannelHandleChange,
+            innerTubeCookie = preferences.innerTubeCookie,
+            visitorData = preferences.visitorData,
+            dataSyncId = preferences.dataSyncId,
+            accountNamePref = preferences.accountName,
+            accountEmail = preferences.accountEmail,
+            accountChannelHandle = preferences.accountChannelHandle,
+            onInnerTubeCookieChange = { setPreference(InnerTubeCookieKey, it) },
+            onPoTokenChange = {},
+            onVisitorDataChange = { setPreference(VisitorDataKey, it) },
+            onDataSyncIdChange = { setPreference(DataSyncIdKey, it) },
+            onAccountNameChange = { setPreference(AccountNameKey, it) },
+            onAccountEmailChange = { setPreference(AccountEmailKey, it) },
+            onAccountChannelHandleChange = { setPreference(AccountChannelHandleKey, it) },
             onDismiss = { showTokenEditor = false },
         )
     }
@@ -398,11 +354,9 @@ private fun AccountSummaryCard(
     accountEmail: String,
     accountHandle: String,
     accountImageUrl: String?,
-    accountSwitcherEnabled: Boolean,
-    onPrimaryAction: () -> Unit,
-    onSecondaryAction: () -> Unit,
-    onLogout: () -> Unit = {},
-    onOpenAccountSwitcher: () -> Unit,
+    onLogin: () -> Unit,
+    onLogout: () -> Unit,
+    onAdvancedLogin: () -> Unit,
 ) {
     Card(
         modifier = Modifier.fillMaxWidth(),
@@ -498,240 +452,46 @@ private fun AccountSummaryCard(
                 }
             }
 
+            // Two equal halves: a row of three intrinsic-width buttons overflowed a phone-width
+            // card and squeezed the last one into a tall, invisible column.
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
             ) {
-                SplitButtonLayout(
-                    leadingButton = {
-                        SplitButtonDefaults.ElevatedLeadingButton(
-                            onClick = onPrimaryAction,
-                            colors =
-                                ButtonDefaults.elevatedButtonColors(
-                                    containerColor = MaterialTheme.colorScheme.primaryContainer,
-                                    contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
-                                ),
-                        ) {
-                            Icon(
-                                painter =
-                                    painterResource(
-                                        if (isLoggedIn) R.drawable.account else R.drawable.login,
-                                    ),
-                                contentDescription = null,
-                                modifier = Modifier.size(18.dp),
-                            )
-                            Spacer(modifier = Modifier.width(8.dp))
-                            Text(
-                                text = if (isLoggedIn) stringResource(R.string.account) else stringResource(R.string.login),
-                            )
-                        }
-                    },
-                    trailingButton = {
-                        SplitButtonDefaults.ElevatedTrailingButton(
-                            checked = false,
-                            onCheckedChange = { onOpenAccountSwitcher() },
-                            enabled = accountSwitcherEnabled,
-                            colors =
-                                ButtonDefaults.elevatedButtonColors(
-                                    containerColor = MaterialTheme.colorScheme.primaryContainer,
-                                    contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
-                                ),
-                        ) {
-                            Icon(
-                                painter = painterResource(R.drawable.expand_more),
-                                contentDescription = "Saved Accounts",
-                                modifier = Modifier.size(SplitButtonDefaults.TrailingIconSize),
-                            )
-                        }
-                    },
-                )
-
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    TextButton(
-                        onClick = onSecondaryAction,
-                        colors = ButtonDefaults.textButtonColors(
-                            contentColor = MaterialTheme.colorScheme.primary
-                        ),
-                    ) {
-                        Text(text = stringResource(R.string.advanced_login))
-                    }
-
-                    if (isLoggedIn) {
-                        TextButton(
-                            onClick = onLogout,
-                            colors = ButtonDefaults.textButtonColors(
-                                contentColor = MaterialTheme.colorScheme.error
-                            ),
-                        ) {
-                            Text(text = stringResource(R.string.action_logout))
-                        }
-                    }
+                OutlinedButton(
+                    onClick = onAdvancedLogin,
+                    modifier = Modifier.weight(1f),
+                    contentPadding = AccountButtonPadding,
+                ) {
+                    AccountButtonLabel(stringResource(R.string.advanced_login))
                 }
-            }
-        }
-    }
-}
 
-@Composable
-private fun AccountSwitcherSheet(
-    isLoggedIn: Boolean,
-    savedAccounts: SavedAccountCollection,
-    activeInnerTubeCookie: String,
-    onSaveAccount: () -> Unit,
-    onSwitchAccount: (SavedAccount) -> Unit,
-    onRemoveAccount: (SavedAccount) -> Unit,
-    onAddAnotherAccount: () -> Unit,
-    onDismiss: () -> Unit,
-) {
-    val sheetState = rememberBottomSheetState(initialValue = SheetValue.Hidden)
-    ModalBottomSheet(
-        onDismissRequest = onDismiss,
-        sheetState = sheetState,
-    ) {
-        Text(
-            text = stringResource(R.string.saved_accounts),
-            style = MaterialTheme.typography.headlineSmall,
-            fontWeight = FontWeight.Bold,
-            modifier = Modifier.padding(horizontal = 24.dp, vertical = 8.dp),
-        )
-
-        LazyColumn(
-            modifier =
-                Modifier
-                    .fillMaxWidth()
-                    .heightIn(max = 600.dp),
-            contentPadding = PaddingValues(start = 16.dp, top = 8.dp, end = 16.dp, bottom = 32.dp),
-            verticalArrangement = Arrangement.spacedBy(ListItemDefaults.SegmentedGap),
-        ) {
-            if (savedAccounts.accounts.isEmpty()) {
-                item {
-                    SegmentedListItem(
-                        onClick = {},
-                        enabled = false,
-                        modifier = Modifier.fillMaxWidth(),
-                        shapes = ListItemDefaults.segmentedShapes(index = 0, count = 1),
+                if (isLoggedIn) {
+                    FilledTonalButton(
+                        onClick = onLogout,
+                        modifier = Modifier.weight(1f),
+                        contentPadding = AccountButtonPadding,
                         colors =
-                            ListItemDefaults.segmentedColors(
-                                containerColor = MaterialTheme.colorScheme.surfaceContainer,
+                            ButtonDefaults.filledTonalButtonColors(
+                                containerColor = MaterialTheme.colorScheme.errorContainer,
+                                contentColor = MaterialTheme.colorScheme.onErrorContainer,
                             ),
-                        leadingContent = {
-                            AccountSheetAvatar(
-                                imageUrl = null,
-                                fallbackIcon = painterResource(R.drawable.account),
-                            )
-                        },
                     ) {
-                        Text(text = stringResource(R.string.no_saved_accounts))
+                        AccountButtonLabel(stringResource(R.string.action_logout))
                     }
-                }
-            } else {
-                itemsIndexed(
-                    items = savedAccounts.accounts,
-                    key = { _, account -> account.id },
-                ) { index, account ->
-                    val isActive = account.innerTubeCookie == activeInnerTubeCookie
-                    SegmentedListItem(
-                        selected = isActive,
-                        onClick = {
-                            if (!isActive) onSwitchAccount(account)
-                            onDismiss()
-                        },
-                        modifier = Modifier.fillMaxWidth(),
-                        shapes =
-                            ListItemDefaults.segmentedShapes(
-                                index = index,
-                                count = savedAccounts.accounts.size,
-                            ),
-                        colors =
-                            ListItemDefaults.segmentedColors(
-                                containerColor = MaterialTheme.colorScheme.surfaceContainer,
-                            ),
-                        leadingContent = {
-                            AccountSheetAvatar(
-                                imageUrl = null,
-                                fallbackIcon = painterResource(R.drawable.account),
-                            )
-                        },
-                        trailingContent = {
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                if (isActive) {
-                                    Icon(
-                                        painter = painterResource(R.drawable.check),
-                                        contentDescription = null,
-                                        tint = MaterialTheme.colorScheme.primary,
-                                    )
-                                }
-                                OutlinedIconButton(
-                                    onClick = { onRemoveAccount(account) },
-                                    modifier = Modifier.size(48.dp),
-                                    border = null,
-                                    colors =
-                                        IconButtonDefaults.outlinedIconButtonColors(
-                                            contentColor = MaterialTheme.colorScheme.error,
-                                        ),
-                                ) {
-                                    Icon(
-                                        painter = painterResource(R.drawable.delete),
-                                        contentDescription = stringResource(R.string.remove_account),
-                                    )
-                                }
-                            }
-                        },
-                        supportingContent = {
-                            if (account.email.isNotBlank()) {
-                                Text(
-                                    text = account.email,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                )
-                            }
-                        },
+                } else {
+                    Button(
+                        onClick = onLogin,
+                        modifier = Modifier.weight(1f),
+                        contentPadding = AccountButtonPadding,
                     ) {
-                        Text(
-                            text = account.name.ifBlank { account.email },
-                            fontWeight = if (isActive) FontWeight.SemiBold else FontWeight.Normal,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
+                        Icon(
+                            painter = painterResource(R.drawable.login),
+                            contentDescription = null,
+                            modifier = Modifier.size(18.dp),
                         )
-                    }
-                }
-            }
-
-            if (isLoggedIn) {
-                item {
-                    Column(
-                        modifier =
-                            Modifier
-                                .fillMaxWidth()
-                                .padding(top = 12.dp),
-                        verticalArrangement = Arrangement.spacedBy(8.dp),
-                    ) {
-                        TextButton(
-                            onClick = {
-                                onSaveAccount()
-                                onDismiss()
-                            },
-                            modifier = Modifier.fillMaxWidth()
-                        ) {
-                            Icon(
-                                painter = painterResource(R.drawable.star),
-                                contentDescription = null,
-                            )
-                            Spacer(modifier = Modifier.width(8.dp))
-                            Text(text = stringResource(R.string.save_current_account))
-                        }
-                        OutlinedButton(
-                            onClick = onAddAnotherAccount,
-                            modifier = Modifier.fillMaxWidth()
-                        ) {
-                            Icon(
-                                painter = painterResource(R.drawable.add_circle),
-                                contentDescription = null,
-                            )
-                            Spacer(modifier = Modifier.width(8.dp))
-                            Text(text = stringResource(R.string.add_another_account))
-                        }
+                        Spacer(modifier = Modifier.width(8.dp))
+                        AccountButtonLabel(stringResource(R.string.login))
                     }
                 }
             }
@@ -740,36 +500,12 @@ private fun AccountSwitcherSheet(
 }
 
 @Composable
-private fun AccountSheetAvatar(
-    imageUrl: String?,
-    fallbackIcon: Painter,
-) {
-    Surface(
-        modifier = Modifier.size(RowIconSize),
-        shape = CircleShape,
-        color = MaterialTheme.colorScheme.secondaryContainer,
-    ) {
-        if (!imageUrl.isNullOrBlank()) {
-            AsyncImage(
-                model = imageUrl,
-                contentDescription = null,
-                modifier =
-                    Modifier
-                        .fillMaxSize()
-                        .clip(CircleShape),
-                contentScale = ContentScale.Crop,
-            )
-        } else {
-            Box(contentAlignment = Alignment.Center) {
-                Icon(
-                    painter = fallbackIcon,
-                    contentDescription = null,
-                    modifier = Modifier.size(20.dp),
-                    tint = MaterialTheme.colorScheme.onSecondaryContainer,
-                )
-            }
-        }
-    }
+private fun AccountButtonLabel(text: String) {
+    Text(
+        text = text,
+        maxLines = 1,
+        overflow = TextOverflow.Ellipsis,
+    )
 }
 
 @Composable
@@ -918,5 +654,3 @@ private fun ExpressiveRowIcon(
         }
     }
 }
-
-

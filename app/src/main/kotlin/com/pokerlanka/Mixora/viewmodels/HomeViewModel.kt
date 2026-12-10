@@ -27,10 +27,6 @@ import com.pokerlanka.innertube.models.filterYoutubeShorts
 import com.pokerlanka.innertube.pages.ExplorePage
 import com.pokerlanka.innertube.pages.HomePage
 import com.pokerlanka.innertube.utils.completed
-import com.pokerlanka.mixora.constants.AccountChannelHandleKey
-import com.pokerlanka.mixora.constants.AccountEmailKey
-import com.pokerlanka.mixora.constants.AccountNameKey
-import com.pokerlanka.mixora.constants.DataSyncIdKey
 import com.pokerlanka.mixora.constants.HideExplicitKey
 import com.pokerlanka.mixora.constants.HideVideoSongsKey
 import com.pokerlanka.mixora.constants.HideYoutubeShortsKey
@@ -38,7 +34,6 @@ import com.pokerlanka.mixora.constants.IncognitoModeKey
 import com.pokerlanka.mixora.constants.InnerTubeCookieKey
 import com.pokerlanka.mixora.constants.QuickPicks
 import com.pokerlanka.mixora.constants.QuickPicksKey
-import com.pokerlanka.mixora.constants.VisitorDataKey
 import com.pokerlanka.mixora.constants.YtmSyncKey
 import com.pokerlanka.mixora.db.MusicDatabase
 import com.pokerlanka.mixora.db.entities.Album
@@ -48,10 +43,8 @@ import com.pokerlanka.mixora.db.entities.SpeedDialItem
 import com.pokerlanka.mixora.extensions.filterVideoSongs
 import com.pokerlanka.mixora.extensions.toEnum
 import com.pokerlanka.mixora.models.SimilarRecommendation
-import com.pokerlanka.mixora.utils.SavedAccount
 import com.pokerlanka.mixora.utils.SyncUtils
 import com.pokerlanka.mixora.utils.dataStore
-import com.pokerlanka.mixora.utils.safeDataStoreEdit
 import com.pokerlanka.mixora.utils.get
 import com.pokerlanka.mixora.utils.reportException
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -729,33 +722,6 @@ class HomeViewModel @Inject constructor(
         // Run sync when user manually refreshes
         viewModelScope.launch(Dispatchers.IO) {
             syncUtils.tryAutoSync()
-        }
-    }
-
-    fun switchToAccount(
-        account: SavedAccount,
-        forceSyncOnSwitch: Boolean = false,
-    ) {
-        viewModelScope.launch(Dispatchers.IO) {
-            try {
-                context.safeDataStoreEdit { preferences ->
-                    preferences[InnerTubeCookieKey] = account.innerTubeCookie
-                    preferences[VisitorDataKey] = account.visitorData
-                    preferences[DataSyncIdKey] = account.dataSyncId
-                    preferences[AccountNameKey] = account.name
-                    preferences[AccountEmailKey] = account.email
-                    preferences[AccountChannelHandleKey] = account.channelHandle
-                }
-                
-                YouTube.cookie = account.innerTubeCookie
-                
-                if (forceSyncOnSwitch) {
-                    syncUtils.tryAutoSync()
-                }
-            } catch (e: Exception) {
-                Timber.e(e, "Error switching account")
-                reportException(e)
-            }
         }
     }
 

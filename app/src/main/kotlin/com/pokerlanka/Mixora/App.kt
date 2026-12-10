@@ -14,6 +14,7 @@ import android.content.ComponentCallbacks2
 import android.content.Context
 import android.content.pm.PackageManager
 import android.os.Build
+import androidx.datastore.preferences.core.stringPreferencesKey
 import coil3.ImageLoader
 import coil3.PlatformContext
 import coil3.SingletonImageLoader
@@ -57,6 +58,9 @@ import java.io.IOException
 import java.util.concurrent.TimeUnit
 import java.util.Locale
 import javax.inject.Inject
+
+/** Where the removed account switcher kept copies of signed-in cookies. Read only to delete them. */
+private val LegacySavedAccountsKey = stringPreferencesKey("savedAccounts")
 
 @HiltAndroidApp
 class App :
@@ -164,7 +168,10 @@ class App :
         YouTube.useLoginForBrowse = settings[UseLoginForBrowse] ?: true
 
         // Ensure incognito mode resets on fresh process start (ephemeral session)
-        safeDataStoreEdit { it[IncognitoModeKey] = false }
+        safeDataStoreEdit {
+            it[IncognitoModeKey] = false
+            it.remove(LegacySavedAccountsKey)
+        }
 
         val channel =
             NotificationChannel(
