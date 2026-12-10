@@ -299,7 +299,9 @@ private fun LyricsThumbnailBackground(
             modifier =
                 Modifier
                     .fillMaxSize()
-                    .background(Color.Black.copy(alpha = if (blur) 0.18f else 0.40f)),
+                    // The sharp art keeps its full detail, so Thumbnail needs a much heavier dim than
+                    // Blur for the white lyrics to stand out against it.
+                    .background(Color.Black.copy(alpha = if (blur) 0.18f else 0.62f)),
         )
         Box(
             modifier =
