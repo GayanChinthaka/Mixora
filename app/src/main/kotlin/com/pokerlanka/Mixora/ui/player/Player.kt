@@ -367,7 +367,9 @@ fun BottomSheetPlayer(
     val isPlaying by playerConnection.isPlaying.collectAsState()
     val isKeepScreenOn by rememberPreference(KeepScreenOn, false)
     val (disableBlur) = rememberPreference(DisableBlurKey, false)
-    val keepScreenOn = isPlaying && isKeepScreenOn
+    // The lyrics pane always keeps the screen awake, playing or paused, so the user can read along
+    // without touching the phone. The setting only covers the plain expanded player.
+    val keepScreenOn = (isPlaying && isKeepScreenOn) || showInlineLyrics
 
     DisposableEffect(
         playerBackground,
