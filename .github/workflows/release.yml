@@ -90,13 +90,13 @@ jobs:
             echo "No KEYSTORE_BASE64 secret provided. Gradle will use default signing fallback."
           fi
 
-      - name: Build Release APKs (GMS & FOSS)
+      - name: Build Release APK
         env:
           STORE_PASSWORD: ${{ secrets.STORE_PASSWORD }}
           KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
           KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
         run: |
-          ./gradlew :app:assembleGmsRelease :app:assembleFossRelease --no-daemon
+          ./gradlew :app:assembleRelease --no-daemon
 
       - name: Prepare Release Artifacts
         id: prepare_artifacts
@@ -104,22 +104,9 @@ jobs:
           VERSION="${{ needs.check-version.outputs.version_name }}"
           mkdir -p release-apks
 
-          # Find and copy all built APKs
-          find app/build/outputs/apk -type f -name "*.apk" | while read -r apk_path; do
-            filename=$(basename "$apk_path")
-            
-            # Create friendly names for release assets
-            if [[ "$filename" == *"gms-release"* ]]; then
-              new_name="Mixora-v${VERSION}-gms.apk"
-            elif [[ "$filename" == *"foss-release"* ]]; then
-              new_name="Mixora-v${VERSION}-foss.apk"
-            else
-              new_name="Mixora-v${VERSION}-${filename}"
-            fi
-
-            cp "$apk_path" "release-apks/$new_name"
-            echo "Copied $apk_path -> release-apks/$new_name"
-          done
+          # One APK per release: the in-app updater downloads the first .apk it finds.
+          cp app/build/outputs/apk/release/app-release.apk "release-apks/Mixora-v${VERSION}.apk"
+          echo "Copied app-release.apk -> release-apks/Mixora-v${VERSION}.apk"
 
           # Generate SHA256 checksums
           cd release-apks

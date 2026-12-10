@@ -55,28 +55,6 @@ android {
         buildConfigField("String", "ARCHITECTURE", "\"universal\"")
     }
 
-    flavorDimensions += listOf("variant")
-    productFlavors {
-        // FOSS - no gcast
-        create("foss") {
-            dimension = "variant"
-            isDefault = true
-            buildConfigField("Boolean", "CAST_AVAILABLE", "false")
-        }
-
-        // GMS - gcast
-        create("gms") {
-            dimension = "variant"
-            buildConfigField("Boolean", "CAST_AVAILABLE", "true")
-        }
-
-        // IzzyOnDroid - no gcast - the ONLY F-droid compliant build
-        create("izzy") {
-            dimension = "variant"
-            buildConfigField("Boolean", "CAST_AVAILABLE", "false")
-        }
-    }
-
     val releaseKeystoreFile = file("keystore/release.keystore")
     val releaseStorePassword = localProperties.getProperty("STORE_PASSWORD") ?: System.getenv("STORE_PASSWORD")
     val releaseKeyAlias = localProperties.getProperty("KEY_ALIAS") ?: System.getenv("KEY_ALIAS")
@@ -169,7 +147,7 @@ android {
         checkDependencies = false
         // Lint never gated anything here (abortOnError = false), so the
         // lintVital pass that assembleRelease implicitly triggers was pure
-        // build time. Run lint on demand with ./gradlew :app:lintGmsRelease.
+        // build time. Run lint on demand with ./gradlew :app:lintRelease.
         checkReleaseBuilds = false
     }
 
@@ -264,10 +242,10 @@ dependencies {
     implementation(libs.media3.session)
     implementation(libs.media3.okhttp)
 
-    // Google Cast - only included in GMS flavor (not available in F-Droid/FOSS builds)
-    "gmsImplementation"(libs.media3.cast)
-    "gmsImplementation"(libs.mediarouter)
-    "gmsImplementation"(libs.cast.framework)
+    // Google Cast. Phones without Google Play services still run the app, without the Cast button.
+    implementation(libs.media3.cast)
+    implementation(libs.mediarouter)
+    implementation(libs.cast.framework)
 
     implementation(libs.room.runtime)
     ksp(libs.room.compiler)
@@ -301,7 +279,6 @@ dependencies {
     testImplementation(libs.ktor.client.mock)
 }
 
-// One profile for every flavor (foss, gms, izzy): they run the same startup and UI code.
 baselineProfile {
     mergeIntoMain = true
     // Puts the classes used at startup together at the front of the dex files, so a cold start

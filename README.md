@@ -12,7 +12,7 @@ Mixora is a modern, feature-packed music streaming and playback application for 
 - **Audio Effects & Processing**: Audio normalization, gapless playback, silence skipping, and custom equalizer support.
 - **Offline & Cache Support**: Cache your favorite songs and download tracks for offline listening.
 - **Together Mode**: Listen to music simultaneously with friends over the local network (LAN Discovery).
-- **Flavors**: Available in **FOSS** (fully open-source) and **GMS** (Google Cast support) variants.
+- **Google Cast**: Play music on a Chromecast, Google TV or other Cast device. Needs Google Play services on the phone.
 
 ---
 
@@ -24,13 +24,11 @@ Mixora is a modern, feature-packed music streaming and playback application for 
 
 ### Build Commands
 ```bash
-# Build Debug APKs
-./gradlew :app:assembleFossDebug
-./gradlew :app:assembleGmsDebug
+# Build the debug APK
+./gradlew :app:assembleDebug
 
-# Build Release APKs
-./gradlew :app:assembleFossRelease
-./gradlew :app:assembleGmsRelease
+# Build the release APK
+./gradlew :app:assembleRelease
 ```
 
 ---
@@ -66,10 +64,10 @@ Once the tag is pushed, the GitHub Actions workflow (`.github/workflows/release.
 - Check out the codebase at the tagged commit.
 - Set up JDK 21 and configure the Gradle build environment.
 - Decode the signing keystore (if `KEYSTORE_BASE64` secret is provided).
-- Build both **GMS** and **FOSS** release APKs.
-- Rename output APKs cleanly (e.g. `Mixora-v1.5.1-gms.apk`, `Mixora-v1.5.1-foss.apk`).
+- Build the release APK.
+- Rename it to `Mixora-v<version>.apk` (e.g. `Mixora-v1.9.1.apk`).
 - Generate `checksums-sha256.txt` for integrity verification.
-- Publish a new GitHub Release with auto-generated release notes and attach all APK artifacts.
+- Publish a new GitHub Release with auto-generated release notes and attach the APK.
 
 > **Note**: You can also trigger the workflow manually anytime from the **Actions** tab in GitHub by choosing **Build & Publish Release** > **Run workflow**.
 

@@ -19,9 +19,6 @@ android {
         targetSdk = 36
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
-        // The app has foss/gms/izzy flavors; profile the foss build. The profile is merged into main,
-        // so every flavor ships it.
-        missingDimensionStrategy("variant", "foss")
     }
 
     targetProjectPath = ":app"
