@@ -7,12 +7,21 @@
 package com.pokerlanka.mixora.ui.screens
 
 import android.app.Activity
+import androidx.compose.animation.AnimatedContentScope
+import androidx.compose.foundation.background
 import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.TopAppBarScrollBehavior
+import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.ui.Modifier
+import androidx.navigation.NamedNavArgument
+import androidx.navigation.NavBackStackEntry
 import androidx.navigation.NavGraphBuilder
 import androidx.navigation.NavHostController
 import androidx.navigation.NavType
@@ -68,11 +77,11 @@ fun NavGraphBuilder.navigationBuilder(
     activity: Activity,
     snackbarHostState: SnackbarHostState,
 ) {
-    composable(Screens.Home.route) {
+    page(Screens.Home.route) {
         HomeScreen(snackbarHostState = snackbarHostState)
     }
 
-    composable(Screens.Search.route) { backStackEntry ->
+    page(Screens.Search.route) { backStackEntry ->
         val pureBlackEnabled by rememberPreference(PureBlackKey, defaultValue = false)
         val darkTheme by rememberEnumPreference(DarkModeKey, defaultValue = DarkMode.AUTO)
         val isSystemInDarkTheme = isSystemInDarkTheme()
@@ -90,35 +99,35 @@ fun NavGraphBuilder.navigationBuilder(
         )
     }
 
-    composable(Screens.Library.route) {
+    page(Screens.Library.route) {
         LibraryScreen()
     }
 
-    composable("history") {
+    page("history") {
         HistoryScreen(navController)
     }
 
-    composable("stats") {
+    page("stats") {
         StatsScreen(navController)
     }
 
-    composable("mood_and_genres") {
+    page("mood_and_genres") {
         MoodAndGenresScreen(navController)
     }
 
-    composable("account") {
+    page("account") {
         AccountScreen(navController)
     }
 
-    composable("new_release") {
+    page("new_release") {
         NewReleaseScreen(navController)
     }
 
-    composable("charts_screen") {
+    page("charts_screen") {
         ChartsScreen(navController)
     }
 
-    composable(
+    page(
         route = "browse/{browseId}",
         arguments =
             listOf(
@@ -133,7 +142,7 @@ fun NavGraphBuilder.navigationBuilder(
         )
     }
 
-    composable(
+    page(
         route = "search/{query}",
         arguments =
             listOf(
@@ -148,7 +157,7 @@ fun NavGraphBuilder.navigationBuilder(
 
     }
 
-    composable(
+    page(
         route = "album/{albumId}",
         arguments =
             listOf(
@@ -160,7 +169,7 @@ fun NavGraphBuilder.navigationBuilder(
         AlbumScreen(navController)
     }
 
-    composable(
+    page(
         route = "artist/{artistId}?isPodcastChannel={isPodcastChannel}",
         arguments =
             listOf(
@@ -176,7 +185,7 @@ fun NavGraphBuilder.navigationBuilder(
         ArtistScreen(navController)
     }
 
-    composable(
+    page(
         route = "artist/{artistId}/songs",
         arguments =
             listOf(
@@ -188,7 +197,7 @@ fun NavGraphBuilder.navigationBuilder(
         ArtistSongsScreen(navController)
     }
 
-    composable(
+    page(
         route = "artist/{artistId}/albums",
         arguments =
             listOf(
@@ -200,7 +209,7 @@ fun NavGraphBuilder.navigationBuilder(
         ArtistAlbumsScreen(navController, scrollBehavior)
     }
 
-    composable(
+    page(
         route = "artist/{artistId}/items?browseId={browseId}?params={params}",
         arguments =
             listOf(
@@ -220,7 +229,7 @@ fun NavGraphBuilder.navigationBuilder(
         ArtistItemsScreen(navController)
     }
 
-    composable(
+    page(
         route = "online_playlist/{playlistId}",
         arguments =
             listOf(
@@ -232,7 +241,7 @@ fun NavGraphBuilder.navigationBuilder(
         OnlinePlaylistScreen(navController)
     }
 
-    composable(
+    page(
         route = "online_podcast/{podcastId}",
         arguments =
             listOf(
@@ -244,7 +253,7 @@ fun NavGraphBuilder.navigationBuilder(
         OnlinePodcastScreen(navController, scrollBehavior)
     }
 
-    composable(
+    page(
         route = "local_playlist/{playlistId}",
         arguments =
             listOf(
@@ -256,7 +265,7 @@ fun NavGraphBuilder.navigationBuilder(
         LocalPlaylistScreen(navController)
     }
 
-    composable(
+    page(
         route = "auto_playlist/{playlist}",
         arguments =
             listOf(
@@ -268,7 +277,7 @@ fun NavGraphBuilder.navigationBuilder(
         AutoPlaylistScreen(navController)
     }
 
-    composable(
+    page(
         route = "cache_playlist/{playlist}",
         arguments =
             listOf(
@@ -280,7 +289,7 @@ fun NavGraphBuilder.navigationBuilder(
         CachePlaylistScreen(navController)
     }
 
-    composable(
+    page(
         route = "top_playlist/{top}",
         arguments =
             listOf(
@@ -292,7 +301,7 @@ fun NavGraphBuilder.navigationBuilder(
         TopPlaylistScreen(navController)
     }
 
-    composable(
+    page(
         route = "youtube_browse/{browseId}?params={params}",
         arguments =
             listOf(
@@ -309,98 +318,98 @@ fun NavGraphBuilder.navigationBuilder(
         YouTubeBrowseScreen(navController)
     }
 
-    composable("settings") {
+    page("settings") {
         SettingsScreen(navController, latestVersionName)
     }
 
-    composable("settings/appearance") {
+    page("settings/appearance") {
         AppearanceSettings(navController, activity, snackbarHostState)
     }
 
-    composable("settings/appearance/theme") {
+    page("settings/appearance/theme") {
         ThemeScreen(navController)
     }
 
-    composable("settings/appearance/palette_picker") {
+    page("settings/appearance/palette_picker") {
         PalettePickerScreen(navController)
     }
 
-    composable("settings/appearance/skin") {
+    page("settings/appearance/skin") {
         PalettePickerScreen(navController)
     }
 
-    composable("settings/content") {
+    page("settings/content") {
         ContentSettings(navController)
     }
 
-    composable("settings/player") {
+    page("settings/player") {
         PlayerSettings(navController)
     }
 
-    composable("settings/gestures") {
+    page("settings/gestures") {
         GestureSettings(navController)
     }
 
-    composable("settings/gesture") {
+    page("settings/gesture") {
         GestureSettings(navController)
     }
 
-    composable("settings/lyrics") {
+    page("settings/lyrics") {
         LyricsSettings(navController)
     }
 
-    composable("settings/stream_sources") {
+    page("settings/stream_sources") {
         StreamSourcesSettings(navController)
     }
 
-    composable("settings/storage") {
+    page("settings/storage") {
         StorageSettings(navController)
     }
 
-    composable("settings/privacy") {
+    page("settings/privacy") {
         PrivacySettings(navController)
     }
 
-    composable("settings/backup_restore") {
+    page("settings/backup_restore") {
         BackupAndRestore(navController)
     }
 
-    composable("settings/account") {
+    page("settings/account") {
         AccountSettings(
             navController = navController
         )
     }
 
 
-    composable("settings/about") {
+    page("settings/about") {
         AboutScreen(navController)
     }
 
-    composable("settings/ai_integration") {
+    page("settings/ai_integration") {
         AiIntegrationSettings(navController)
     }
 
 
 
-    composable("settings/updates") {
+    page("settings/updates") {
         UpdateScreen(navController)
     }
 
-    composable("login") {
+    page("login") {
         LoginScreen(navController)
     }
 
-    composable("equalizer") {
+    page("equalizer") {
         EqScreen()
     }
 
-    composable("eq_wizard") {
+    page("eq_wizard") {
         WizardScreen(onNavigateBack = {
             navController.popBackStack()
         })
     }
 
-    composable(
+    page(
         route = "recognition?autoStart={autoStart}",
         arguments =
             listOf(
@@ -413,10 +422,33 @@ fun NavGraphBuilder.navigationBuilder(
         RecognitionScreen(navController, it.arguments?.getBoolean("autoStart") ?: false)
     }
 
-    composable("recognition_history") {
+    page("recognition_history") {
         RecognitionHistoryScreen(navController)
     }
-    composable("settings/android_auto") {
+    page("settings/android_auto") {
         AndroidAutoSettings(navController)
+    }
+}
+
+/**
+ * Adds a screen as [composable] does, over an opaque backdrop. A page slides in over the page it
+ * came from (see NavTransitions), so a screen that paints no background of its own, such as
+ * Privacy, showed the previous page through it for the whole slide. The backdrop is the colour
+ * MainActivity's Scaffold already shows behind every page, so a page at rest looks the same.
+ */
+private fun NavGraphBuilder.page(
+    route: String,
+    arguments: List<NamedNavArgument> = emptyList(),
+    content: @Composable AnimatedContentScope.(NavBackStackEntry) -> Unit,
+) {
+    composable(route = route, arguments = arguments) { entry ->
+        val transitionScope = this
+        Box(
+            Modifier
+                .fillMaxSize()
+                .background(MaterialTheme.colorScheme.background),
+        ) {
+            transitionScope.content(entry)
+        }
     }
 }
