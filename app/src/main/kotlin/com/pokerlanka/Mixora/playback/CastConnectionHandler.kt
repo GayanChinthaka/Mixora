@@ -406,7 +406,9 @@ class CastConnectionHandler(
             _isCasting.value = true
             _isConnecting.value = false
             _castDeviceName.value = session.castDevice?.friendlyName
-            
+            castSession = session
+
+            remoteMediaClient?.unregisterCallback(remoteMediaClientCallback)
             remoteMediaClient = session.remoteMediaClient
             remoteMediaClient?.registerCallback(remoteMediaClientCallback)
             
@@ -414,13 +416,38 @@ class CastConnectionHandler(
         }
         
         override fun onSessionResumeFailed(session: CastSession, error: Int) {
-            _isConnecting.value = false
+            Timber.d("Cast session resume failed: error=$error")
+            clearCastState()
         }
-        
-        override fun onSessionSuspended(session: CastSession, reason: Int) {}
+
+        override fun onSessionSuspended(session: CastSession, reason: Int) {
+            // The connection to the TV was lost. End the session instead of waiting for it
+            // to come back, so the user can play on the phone and pick the TV again later.
+            Timber.d("Cast session suspended: reason=$reason, ending it")
+            clearCastState()
+            sessionManager?.endCurrentSession(true)
+        }
     }
+
+    /**
+     * Forget the Cast session so local playback works again. Without this, a session
+     * that could not be resumed (the TV is off) left isCasting true, and the local
+     * player paused itself every time the user pressed play.
+     */
+    private fun clearCastState() {
+        _isCasting.value = false
+        _isConnecting.value = false
+        _castDeviceName.value = null
+        castSession = null
+        remoteMediaClient?.unregisterCallback(remoteMediaClientCallback)
+        remoteMediaClient = null
+        stopPositionUpdates()
+    }
+
+    private var isInitialized = false
     
     fun initialize(): Boolean {
+        if (isInitialized) return true
         return try {
             castContext = CastContext.getSharedInstance(context)
             sessionManager = castContext?.sessionManager
@@ -428,18 +455,22 @@ class CastConnectionHandler(
             routeSelector = MediaRouteSelector.Builder()
                 .addControlCategory(CastMediaControlIntent.categoryForCast(CastMediaControlIntent.DEFAULT_MEDIA_RECEIVER_APPLICATION_ID))
                 .build()
-            
+
             sessionManager?.addSessionManagerListener(sessionManagerListener, CastSession::class.java)
-            
-            // Check if already connected
-            sessionManager?.currentCastSession?.let { session ->
+
+            // Pick up a session only if it is really connected. A session the SDK is
+            // still trying to resume (for example to a TV that is now off) is reported
+            // through onSessionResumed or onSessionResumeFailed instead.
+            sessionManager?.currentCastSession?.takeIf { it.isConnected }?.let { session ->
                 _isCasting.value = true
                 _castDeviceName.value = session.castDevice?.friendlyName
+                castSession = session
                 remoteMediaClient = session.remoteMediaClient
                 remoteMediaClient?.registerCallback(remoteMediaClientCallback)
                 startPositionUpdates()
             }
-            
+
+            isInitialized = true
             true
         } catch (e: Exception) {
             Timber.e(e, "Failed to initialize Cast")

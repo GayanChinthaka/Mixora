@@ -36,6 +36,10 @@ class CastOptionsProvider : OptionsProvider {
             .setReceiverApplicationId(CastMediaControlIntent.DEFAULT_MEDIA_RECEIVER_APPLICATION_ID)
             .setCastMediaOptions(mediaOptions)
             .setStopReceiverApplicationWhenEndingSession(true)
+            // Do not bring back an old session when the app starts or the network comes back.
+            // The TV may be off by then, and a session waiting to resume blocks local playback.
+            .setResumeSavedSession(false)
+            .setEnableReconnectionService(false)
             .build()
     }
 
