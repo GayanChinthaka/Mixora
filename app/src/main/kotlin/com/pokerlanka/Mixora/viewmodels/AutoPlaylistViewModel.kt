@@ -83,8 +83,16 @@ constructor(
         viewModelScope.launch(Dispatchers.IO) { syncUtils.syncLikedSongs() }
     }
 
+    fun trySyncLikedSongs() {
+        syncUtils.trySyncLikedSongs()
+    }
+
     fun syncUploadedSongs() {
         viewModelScope.launch(Dispatchers.IO) { syncUtils.syncUploadedSongs() }
+    }
+
+    fun trySyncUploadedSongs() {
+        syncUtils.trySyncUploadedSongs()
     }
 
     fun removeSong(song: Song, context: Context) {

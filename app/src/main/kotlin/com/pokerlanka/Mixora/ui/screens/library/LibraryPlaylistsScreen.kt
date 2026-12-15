@@ -324,11 +324,9 @@ fun LibraryPlaylistsScreen(
 
     val (ytmSync) = rememberPreference(YtmSyncKey, true)
 
-    LaunchedEffect(Unit) {
+    LaunchedEffect(ytmSync, isIncognito) {
         if (ytmSync && !isIncognito) {
-            withContext(Dispatchers.IO) {
-                viewModel.sync()
-            }
+            viewModel.trySync()
         }
     }
 

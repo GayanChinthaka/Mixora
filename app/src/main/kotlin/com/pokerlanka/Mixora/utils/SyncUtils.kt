@@ -130,6 +130,7 @@ class SyncUtils @Inject constructor(
     val syncState: StateFlow<SyncState> = _syncState.asStateFlow()
 
     @Volatile private var cachedLastSyncEpoch: Long = 0L
+    private val lastCategorySyncAtMs = ConcurrentHashMap<String, Long>()
     private val playlistsBeingModified = ConcurrentHashMap<String, AtomicInteger>()
     private val playlistEditMutex = Mutex()
     private var lastPlaylistEditAtMs = 0L
@@ -139,6 +140,7 @@ class SyncUtils @Inject constructor(
         private const val INITIAL_RETRY_DELAY_MS = 1000L
         private const val DB_OPERATION_DELAY_MS = 50L
         private const val PLAYLIST_EDIT_THROTTLE_MS = 500L
+        private const val CATEGORY_SYNC_COOLDOWN_MS = 5 * 60 * 1000L
     }
     private fun markPlaylistModifying(playlistId: String) {
         playlistsBeingModified.getOrPut(playlistId) { AtomicInteger(0) }.incrementAndGet()
@@ -352,12 +354,8 @@ class SyncUtils @Inject constructor(
 
     fun tryAutoSync() {
         syncScope.launch {
-            if (!isLoggedIn()) {
-                Timber.d("Skipping auto sync - user not logged in")
-                return@launch
-            }
-
-            if (!context.isSyncEnabled() || !context.isInternetConnected()) {
+            if (!isAutoSyncEnabled() || !context.isInternetConnected()) {
+                Timber.d("Skipping auto sync - auto-sync disabled, offline, or user not logged in")
                 return@launch
             }
 
@@ -369,11 +367,33 @@ class SyncUtils @Inject constructor(
             }
 
             enqueue(SyncOperation.FullSync)
+        }
+    }
 
-            val now = LocalDateTime.now().toEpochSecond(ZoneOffset.UTC)
-            cachedLastSyncEpoch = now
+    private fun trySyncCategory(key: String, operation: SyncOperation) {
+        syncScope.launch {
+            if (!isAutoSyncEnabled() || !context.isInternetConnected()) return@launch
+            val lastSyncMs = lastCategorySyncAtMs[key] ?: 0L
+            if (System.currentTimeMillis() - lastSyncMs < CATEGORY_SYNC_COOLDOWN_MS) {
+                return@launch
+            }
+            enqueue(operation)
+        }
+    }
+
+    fun trySyncLikedSongs() = trySyncCategory("likedSongs", SyncOperation.LikedSongs)
+    fun trySyncLibrarySongs() = trySyncCategory("librarySongs", SyncOperation.LibrarySongs)
+    fun trySyncUploadedSongs() = trySyncCategory("uploadedSongs", SyncOperation.UploadedSongs)
+    fun trySyncLikedAlbums() = trySyncCategory("likedAlbums", SyncOperation.LikedAlbums)
+    fun trySyncArtistsSubscriptions() = trySyncCategory("artistsSubscriptions", SyncOperation.ArtistsSubscriptions)
+    fun trySyncSavedPlaylists() = trySyncCategory("savedPlaylists", SyncOperation.SavedPlaylists)
+
+    fun resetSyncCooldowns() {
+        lastCategorySyncAtMs.clear()
+        cachedLastSyncEpoch = 0L
+        syncScope.launch {
             context.safeDataStoreEdit { settings ->
-                settings[LastFullSyncKey] = now
+                settings.remove(LastFullSyncKey)
             }
         }
     }
@@ -658,8 +678,21 @@ class SyncUtils @Inject constructor(
             executeSyncSavedPlaylists()
             delay(DB_OPERATION_DELAY_MS)
 
-            updateState { copy(overallStatus = SyncStatus.Completed, currentOperation = "") }
-            Timber.d("Full sync completed successfully")
+            val state = _syncState.value
+            val coreStatuses = listOf(state.likedSongs, state.librarySongs, state.likedAlbums, state.artists, state.playlists)
+            val allCoreFailed = coreStatuses.all { it is SyncStatus.Error }
+            if (allCoreFailed) {
+                updateState { copy(overallStatus = SyncStatus.Error("Sync failed"), currentOperation = "") }
+                Timber.w("Full sync finished with all core categories failing; not updating LastFullSyncKey")
+            } else {
+                val now = LocalDateTime.now().toEpochSecond(ZoneOffset.UTC)
+                cachedLastSyncEpoch = now
+                context.safeDataStoreEdit { settings ->
+                    settings[LastFullSyncKey] = now
+                }
+                updateState { copy(overallStatus = SyncStatus.Completed, currentOperation = "") }
+                Timber.d("Full sync completed successfully")
+            }
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
@@ -867,6 +900,7 @@ class SyncUtils @Inject constructor(
                     }
                 }
 
+                lastCategorySyncAtMs["likedSongs"] = System.currentTimeMillis()
                 updateState { copy(likedSongs = SyncStatus.Completed) }
                 Timber.d("Synced ${remoteSongs.size} liked songs")
             } catch (e: Exception) {
@@ -924,6 +958,7 @@ class SyncUtils @Inject constructor(
                     }
                 }
 
+                lastCategorySyncAtMs["librarySongs"] = System.currentTimeMillis()
                 updateState { copy(librarySongs = SyncStatus.Completed) }
                 Timber.d("Synced ${remoteSongs.size} library songs")
             } catch (e: Exception) {
@@ -985,6 +1020,7 @@ class SyncUtils @Inject constructor(
                     }
                 }
 
+                lastCategorySyncAtMs["uploadedSongs"] = System.currentTimeMillis()
                 updateState { copy(uploadedSongs = SyncStatus.Completed) }
                 Timber.d("Synced ${remoteSongs.size} uploaded songs")
             } catch (e: Exception) {
@@ -1045,6 +1081,7 @@ class SyncUtils @Inject constructor(
                     }
                 }
 
+                lastCategorySyncAtMs["likedAlbums"] = System.currentTimeMillis()
                 updateState { copy(likedAlbums = SyncStatus.Completed) }
                 Timber.d("Synced ${remoteAlbums.size} liked albums")
             } catch (e: Exception) {
@@ -1183,6 +1220,7 @@ class SyncUtils @Inject constructor(
                     }
                 }
 
+                lastCategorySyncAtMs["artistsSubscriptions"] = System.currentTimeMillis()
                 updateState { copy(artists = SyncStatus.Completed) }
                 Timber.d("Synced ${remoteArtists.size} artist subscriptions")
             } catch (e: Exception) {
@@ -1544,6 +1582,7 @@ class SyncUtils @Inject constructor(
                     }
                 }
 
+                lastCategorySyncAtMs["savedPlaylists"] = System.currentTimeMillis()
                 updateState { copy(playlists = SyncStatus.Completed) }
                 Timber.d("Synced ${remotePlaylists.size} saved playlists")
             } catch (e: Exception) {

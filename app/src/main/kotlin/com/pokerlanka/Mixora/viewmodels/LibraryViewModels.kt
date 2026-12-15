@@ -117,12 +117,24 @@ constructor(
         viewModelScope.launch(Dispatchers.IO) { syncUtils.syncLikedSongs() }
     }
 
+    fun trySyncLikedSongs() {
+        syncUtils.trySyncLikedSongs()
+    }
+
     fun syncLibrarySongs() {
         viewModelScope.launch(Dispatchers.IO) { syncUtils.syncLibrarySongs() }
     }
 
+    fun trySyncLibrarySongs() {
+        syncUtils.trySyncLibrarySongs()
+    }
+
     fun syncUploadedSongs() {
         viewModelScope.launch(Dispatchers.IO) { syncUtils.syncUploadedSongs() }
+    }
+
+    fun trySyncUploadedSongs() {
+        syncUtils.trySyncUploadedSongs()
     }
 }
 
@@ -172,6 +184,10 @@ constructor(
 
     fun sync() {
         viewModelScope.launch(Dispatchers.IO) { syncUtils.syncArtistsSubscriptions() }
+    }
+
+    fun trySync() {
+        syncUtils.trySyncArtistsSubscriptions()
     }
 
     init {
@@ -240,6 +256,10 @@ constructor(
         viewModelScope.launch(Dispatchers.IO) { syncUtils.syncLikedAlbums() }
     }
 
+    fun trySync() {
+        syncUtils.trySyncLikedAlbums()
+    }
+
     init {
         viewModelScope.launch(Dispatchers.IO) {
             allAlbums.collect { albums ->
@@ -296,6 +316,10 @@ constructor(
 
     fun sync() {
         viewModelScope.launch(Dispatchers.IO) { syncUtils.syncSavedPlaylists() }
+    }
+
+    fun trySync() {
+        syncUtils.trySyncSavedPlaylists()
     }
 
     val topValue =

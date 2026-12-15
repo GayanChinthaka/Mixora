@@ -137,11 +137,9 @@ fun LibraryAlbumsScreen(
         }
     }
 
-    LaunchedEffect(Unit) {
+    LaunchedEffect(ytmSync) {
         if (ytmSync) {
-            withContext(Dispatchers.IO) {
-                viewModel.sync()
-            }
+            viewModel.trySync()
         }
     }
 

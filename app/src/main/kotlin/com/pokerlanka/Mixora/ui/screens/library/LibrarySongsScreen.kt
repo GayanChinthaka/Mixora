@@ -268,12 +268,12 @@ fun LibrarySongsScreen(
             }
         }
 
-    LaunchedEffect(Unit) {
+    LaunchedEffect(filter, ytmSync) {
         if (ytmSync) {
             when (filter) {
-                SongFilter.LIKED -> viewModel.syncLikedSongs()
-                SongFilter.LIBRARY -> viewModel.syncLibrarySongs()
-                SongFilter.UPLOADED -> viewModel.syncUploadedSongs()
+                SongFilter.LIKED -> viewModel.trySyncLikedSongs()
+                SongFilter.LIBRARY -> viewModel.trySyncLibrarySongs()
+                SongFilter.UPLOADED -> viewModel.trySyncUploadedSongs()
                 else -> return@LaunchedEffect
             }
         }
