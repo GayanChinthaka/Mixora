@@ -13,6 +13,7 @@ import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -25,6 +26,7 @@ import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -37,6 +39,7 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.Checkbox
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.FilledTonalButton
@@ -50,6 +53,7 @@ import androidx.compose.material3.SegmentedListItem
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
@@ -79,6 +83,7 @@ import coil3.compose.AsyncImage
 import com.pokerlanka.innertube.utils.parseCookieString
 import com.pokerlanka.mixora.App
 import com.pokerlanka.mixora.LocalPlayerAwareWindowInsets
+import com.pokerlanka.mixora.LocalSyncUtils
 import com.pokerlanka.mixora.R
 import com.pokerlanka.mixora.constants.AccountChannelHandleKey
 import com.pokerlanka.mixora.constants.AccountEmailKey
@@ -88,6 +93,7 @@ import com.pokerlanka.mixora.constants.InnerTubeCookieKey
 import com.pokerlanka.mixora.constants.UseLoginForBrowse
 import com.pokerlanka.mixora.constants.VisitorDataKey
 import com.pokerlanka.mixora.constants.YtmSyncKey
+import com.pokerlanka.mixora.ui.component.DefaultDialog
 import com.pokerlanka.mixora.ui.component.IconButton
 import com.pokerlanka.mixora.ui.component.TokenEditorDialog
 import com.pokerlanka.mixora.ui.screens.Screens
@@ -191,6 +197,10 @@ fun AccountSettings(
         }
 
     var showTokenEditor by remember { mutableStateOf(false) }
+    var showLogoutDialog by remember { mutableStateOf(false) }
+    var removeSyncedDataOnLogout by remember { mutableStateOf(false) }
+    var isLoggingOut by remember { mutableStateOf(false) }
+    val syncUtils = LocalSyncUtils.current
 
     Scaffold(
         modifier =
@@ -263,7 +273,10 @@ fun AccountSettings(
                         accountHandle = preferences.accountChannelHandle,
                         accountImageUrl = accountImageUrl,
                         onLogin = { navController.navigate("login") },
-                        onLogout = { coroutineScope.launch { App.forgetAccount(context) } },
+                        onLogout = {
+                            removeSyncedDataOnLogout = false
+                            showLogoutDialog = true
+                        },
                         onAdvancedLogin = { showTokenEditor = true },
                     )
                 }
@@ -344,6 +357,88 @@ fun AccountSettings(
             onAccountChannelHandleChange = { setPreference(AccountChannelHandleKey, it) },
             onDismiss = { showTokenEditor = false },
         )
+    }
+
+    if (showLogoutDialog) {
+        DefaultDialog(
+            onDismiss = {
+                if (!isLoggingOut) {
+                    showLogoutDialog = false
+                }
+            },
+            icon = {
+                Icon(
+                    painter = painterResource(R.drawable.account),
+                    contentDescription = null,
+                )
+            },
+            title = { Text(stringResource(R.string.logout_dialog_title)) },
+            horizontalAlignment = Alignment.Start,
+            buttons = {
+                TextButton(
+                    enabled = !isLoggingOut,
+                    onClick = { showLogoutDialog = false },
+                ) {
+                    Text(stringResource(R.string.cancel))
+                }
+                TextButton(
+                    enabled = !isLoggingOut,
+                    onClick = {
+                        isLoggingOut = true
+                        coroutineScope.launch {
+                            try {
+                                syncUtils.logout(clearSyncedData = removeSyncedDataOnLogout)
+                                App.forgetAccount(context)
+                                showLogoutDialog = false
+                                removeSyncedDataOnLogout = false
+                            } finally {
+                                isLoggingOut = false
+                            }
+                        }
+                    },
+                ) {
+                    Text(stringResource(R.string.action_logout))
+                }
+            },
+        ) {
+            Text(
+                text = stringResource(R.string.logout_dialog_message),
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+
+            Spacer(modifier = Modifier.height(16.dp))
+
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                modifier =
+                    Modifier
+                        .fillMaxWidth()
+                        .clip(MaterialTheme.shapes.medium)
+                        .clickable(enabled = !isLoggingOut) {
+                            removeSyncedDataOnLogout = !removeSyncedDataOnLogout
+                        }
+                        .padding(vertical = 8.dp, horizontal = 4.dp),
+            ) {
+                Checkbox(
+                    checked = removeSyncedDataOnLogout,
+                    onCheckedChange = null,
+                )
+                Spacer(modifier = Modifier.width(12.dp))
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = stringResource(R.string.logout_remove_synced_data),
+                        style = MaterialTheme.typography.bodyLarge,
+                        fontWeight = FontWeight.Medium,
+                    )
+                    Text(
+                        text = stringResource(R.string.logout_remove_synced_data_desc),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            }
+        }
     }
 }
 

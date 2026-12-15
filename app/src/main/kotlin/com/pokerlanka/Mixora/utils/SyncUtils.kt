@@ -19,6 +19,7 @@ import com.pokerlanka.innertube.utils.parseCookieString
 import com.pokerlanka.mixora.constants.IncognitoModeKey
 import com.pokerlanka.mixora.constants.InnerTubeCookieKey
 import com.pokerlanka.mixora.constants.LastFullSyncKey
+import com.pokerlanka.mixora.constants.LastSyncedAccountKey
 import com.pokerlanka.mixora.constants.SYNC_COOLDOWN
 import com.pokerlanka.mixora.constants.YtmSyncKey
 import com.pokerlanka.mixora.db.MusicDatabase
@@ -1734,60 +1735,62 @@ class SyncUtils @Inject constructor(
         updateState { copy(overallStatus = SyncStatus.Syncing, currentOperation = "Clearing synced content") }
 
         try {
+            // Read Room Flows BEFORE opening a transaction to avoid InvalidationTracker deadlocks.
+            val likedSongs = database.likedSongEntitiesByNameAsc()
+            val librarySongs = database.librarySongEntitiesByNameAsc()
+            val likedAlbums = database.likedAlbumEntitiesByNameAsc()
+            val subscribedArtists = database.bookmarkedArtistEntitiesByNameAsc()
+            val savedPlaylists = database.playlistEntitiesByNameAsc()
+            val uploadedSongs = database.uploadedSongEntitiesByNameAsc()
+            val uploadedAlbums = database.uploadedAlbumEntitiesByNameAsc()
+            val subscribedPodcasts = database.subscribedPodcasts().first()
+            val savedEpisodes = database.savedEpisodeEntitiesByCreateDateAsc()
+
             database.withTransaction {
-                // Clear liked songs
-                val likedSongs = database.likedSongsByNameAsc().first()
-                likedSongs.forEach {
-                    database.update(it.song.copy(liked = false, likedDate = null))
+                likedSongs.forEach { song ->
+                    database.update(song.copy(liked = false, likedDate = null))
                 }
 
-                // Clear library songs
-                val librarySongs = database.songsByNameAsc().first()
-                librarySongs.forEach {
-                    if (it.song.inLibrary != null) {
-                        database.update(it.song.copy(inLibrary = null))
+                librarySongs.forEach { song ->
+                    database.update(song.copy(inLibrary = null))
+                }
+
+                likedAlbums.forEach { album ->
+                    database.update(album.copy(bookmarkedAt = null))
+                }
+
+                subscribedArtists.forEach { artist ->
+                    database.update(artist.copy(bookmarkedAt = null))
+                }
+
+                savedPlaylists.forEach { playlist ->
+                    if (playlist.browseId != null) {
+                        database.clearPlaylist(playlist.id)
+                        database.delete(playlist)
                     }
                 }
 
-                // Clear liked albums
-                val likedAlbums = database.albumsLikedByNameAsc().first()
-                likedAlbums.forEach {
-                    database.update(it.album.copy(bookmarkedAt = null))
+                uploadedSongs.forEach { song ->
+                    database.update(song.copy(isUploaded = false, uploadEntityId = null))
                 }
 
-                // Clear subscribed artists
-                val subscribedArtists = database.artistsBookmarkedByNameAsc().first()
-                subscribedArtists.forEach {
-                    database.update(it.artist.copy(bookmarkedAt = null))
+                uploadedAlbums.forEach { album ->
+                    database.update(album.copy(isUploaded = false))
                 }
 
-                // Delete synced playlists
-                val savedPlaylists = database.playlistsByNameAsc().first()
-                savedPlaylists.forEach {
-                    if (it.playlist.browseId != null) {
-                        database.clearPlaylist(it.playlist.id)
-                        database.delete(it.playlist)
-                    }
+                subscribedPodcasts.forEach { podcast ->
+                    database.update(podcast.copy(bookmarkedAt = null))
                 }
 
-                // Clear uploaded songs
-                val uploadedSongs = database.uploadedSongsByNameAsc().first()
-                uploadedSongs.forEach {
-                    database.update(it.song.copy(isUploaded = false, uploadEntityId = null))
-                }
-
-                // Clear uploaded albums
-                val uploadedAlbums = database.albumsUploadedByCreateDateAsc().first()
-                uploadedAlbums.forEach {
-                    database.update(it.album.copy(isUploaded = false))
+                savedEpisodes.forEach { song ->
+                    database.update(song.copy(inLibrary = null))
                 }
             }
 
-            // Reset sync timestamp
-            val now = LocalDateTime.now().toEpochSecond(ZoneOffset.UTC)
-            cachedLastSyncEpoch = now
+            lastCategorySyncAtMs.clear()
+            cachedLastSyncEpoch = 0L
             context.safeDataStoreEdit { settings ->
-                settings[LastFullSyncKey] = now
+                settings.remove(LastFullSyncKey)
             }
 
             updateState { copy(overallStatus = SyncStatus.Completed, currentOperation = "") }
@@ -1890,16 +1893,39 @@ class SyncUtils @Inject constructor(
     }
 
     fun cancelAllSyncs() {
+        syncScope.launch {
+            cancelAllSyncsSuspend()
+        }
+    }
+
+    suspend fun cancelAllSyncsSuspend() = withContext(Dispatchers.IO) {
         val jobToCancel = processingJob
         processingJob = null
-        syncScope.launch {
-            jobToCancel?.cancelAndJoin()
-            while (syncChannel.tryReceive().isSuccess) {
-                // Drain operations owned by the cancelled processor.
+        jobToCancel?.cancelAndJoin()
+        while (syncChannel.tryReceive().isSuccess) {
+            // Drain operations owned by the cancelled processor.
+        }
+        queuedOperationKeys.clear()
+        startProcessingQueue()
+        updateState { SyncState() }
+    }
+
+    suspend fun logout(clearSyncedData: Boolean) = withContext(Dispatchers.IO) {
+        cancelAllSyncsSuspend()
+        lastCategorySyncAtMs.clear()
+        cachedLastSyncEpoch = 0L
+        if (clearSyncedData) {
+            syncExecutionMutex.withLock {
+                executeClearAllSyncedContent()
             }
-            queuedOperationKeys.clear()
-            startProcessingQueue()
-            updateState { SyncState() }
+            context.safeDataStoreEdit { settings ->
+                settings.remove(LastFullSyncKey)
+                settings.remove(LastSyncedAccountKey)
+            }
+        } else {
+            context.safeDataStoreEdit { settings ->
+                settings.remove(LastFullSyncKey)
+            }
         }
     }
 }
