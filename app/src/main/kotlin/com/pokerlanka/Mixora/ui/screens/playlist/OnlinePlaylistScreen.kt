@@ -639,11 +639,13 @@ private fun OnlinePlaylistHeader(
             Surface(
                 onClick = {
                     if (dbPlaylist != null) {
+                        val currentPlaylist = dbPlaylist.playlist
+                        val updatedPlaylist = currentPlaylist.toggleLike()
                         database.transaction {
-                            val currentPlaylist = dbPlaylist.playlist
                             update(currentPlaylist, playlist)
-                            update(currentPlaylist.toggleLike())
+                            update(updatedPlaylist)
                         }
+                        syncUtils.likePlaylist(updatedPlaylist)
                     } else {
                         coroutineScope.launch(Dispatchers.IO) {
                             val playlistEntity =
@@ -670,6 +672,7 @@ private fun OnlinePlaylistHeader(
                                         ?: throw IllegalStateException("Failed to create playlist")
                                 database.addSongsToPlaylist(createdPlaylist, songIds)
                             }
+                            syncUtils.likePlaylist(playlistEntity)
                         }
                     }
                 },

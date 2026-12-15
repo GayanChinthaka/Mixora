@@ -1,4 +1,4 @@
-﻿/**
+/**
  * Mixora Project (C) 2026
  * Author : Gayan Chinthaka
  * Company: Pokerlanka
@@ -34,6 +34,7 @@ import androidx.compose.ui.unit.dp
 import com.pokerlanka.innertube.models.ArtistItem
 import com.pokerlanka.mixora.LocalDatabase
 import com.pokerlanka.mixora.LocalPlayerConnection
+import com.pokerlanka.mixora.LocalSyncUtils
 import com.pokerlanka.mixora.R
 import com.pokerlanka.mixora.db.entities.SpeedDialItem
 import com.pokerlanka.mixora.db.entities.ArtistEntity
@@ -57,6 +58,7 @@ fun YouTubeArtistMenu(
     val context = LocalContext.current
     val database = LocalDatabase.current
     val playerConnection = LocalPlayerConnection.current ?: return
+    val syncUtils = LocalSyncUtils.current
     val libraryArtist by database.artist(artist.id).collectAsStateWithLifecycle(initialValue = null)
     val isPinned by database.speedDialDao.isPinned(artist.id).collectAsStateWithLifecycle(initialValue = false)
     val coroutineScope = rememberCoroutineScope()
@@ -176,21 +178,26 @@ fun YouTubeArtistMenu(
                             )
                         },
                         onClick = {
-                            database.query {
-                                val libraryArtist = libraryArtist
-                                if (libraryArtist != null) {
-                                    update(libraryArtist.artist.toggleLike())
+                            val currentLibraryArtist = libraryArtist
+                            val updatedArtist =
+                                if (currentLibraryArtist != null) {
+                                    currentLibraryArtist.artist.toggleLike()
                                 } else {
-                                    insert(
-                                        ArtistEntity(
-                                            id = artist.id,
-                                            name = artist.title,
-                                            channelId = artist.channelId,
-                                            thumbnailUrl = artist.thumbnail,
-                                        ).toggleLike()
-                                    )
+                                    ArtistEntity(
+                                        id = artist.id,
+                                        name = artist.title,
+                                        channelId = artist.channelId,
+                                        thumbnailUrl = artist.thumbnail,
+                                    ).toggleLike()
+                                }
+                            database.query {
+                                if (currentLibraryArtist != null) {
+                                    update(updatedArtist)
+                                } else {
+                                    insert(updatedArtist)
                                 }
                             }
+                            syncUtils.subscribeArtist(updatedArtist)
                         }
                     )
                 )

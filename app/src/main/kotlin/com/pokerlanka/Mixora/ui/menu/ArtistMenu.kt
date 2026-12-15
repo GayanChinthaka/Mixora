@@ -1,4 +1,4 @@
-﻿/**
+/**
  * Mixora Project (C) 2026
  * Author : Gayan Chinthaka
  * Company: Pokerlanka
@@ -32,6 +32,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import com.pokerlanka.mixora.LocalDatabase
 import com.pokerlanka.mixora.LocalPlayerConnection
+import com.pokerlanka.mixora.LocalSyncUtils
 import com.pokerlanka.mixora.R
 import com.pokerlanka.mixora.constants.ArtistSongSortType
 import com.pokerlanka.mixora.db.entities.SpeedDialItem
@@ -58,6 +59,7 @@ fun ArtistMenu(
     val context = LocalContext.current
     val database = LocalDatabase.current
     val playerConnection = LocalPlayerConnection.current ?: return
+    val syncUtils = LocalSyncUtils.current
     val artistState = database.artist(originalArtist.id).collectAsStateWithLifecycle(initialValue = originalArtist)
     val artist = artistState.value ?: originalArtist
     val isPinned by database.speedDialDao.isPinned(artist.id).collectAsStateWithLifecycle(initialValue = false)
@@ -230,9 +232,11 @@ fun ArtistMenu(
                             )
                         },
                         onClick = {
+                            val updatedArtist = artist.artist.toggleLike()
                             database.transaction {
-                                update(artist.artist.toggleLike())
+                                update(updatedArtist)
                             }
+                            syncUtils.subscribeArtist(updatedArtist)
                         }
                     )
                 )

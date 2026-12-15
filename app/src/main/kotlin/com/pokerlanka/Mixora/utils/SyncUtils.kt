@@ -21,6 +21,7 @@ import com.pokerlanka.mixora.constants.InnerTubeCookieKey
 import com.pokerlanka.mixora.constants.LastFullSyncKey
 import com.pokerlanka.mixora.constants.SYNC_COOLDOWN
 import com.pokerlanka.mixora.db.MusicDatabase
+import com.pokerlanka.mixora.db.entities.AlbumEntity
 import com.pokerlanka.mixora.db.entities.ArtistEntity
 import com.pokerlanka.mixora.db.entities.PlaylistEntity
 import com.pokerlanka.mixora.db.entities.PlaylistSongMap
@@ -74,6 +75,10 @@ sealed class SyncOperation {
     data object AutoSyncPlaylists : SyncOperation()
     data class SinglePlaylist(val browseId: String, val playlistId: String) : SyncOperation()
     data class LikeSong(val song: SongEntity) : SyncOperation()
+    data class SetSongInLibrary(val songId: String, val addToLibrary: Boolean, val feedbackToken: String? = null) : SyncOperation()
+    data class LikeAlbum(val album: AlbumEntity) : SyncOperation()
+    data class SubscribeArtist(val artist: ArtistEntity) : SyncOperation()
+    data class LikePlaylist(val playlist: PlaylistEntity) : SyncOperation()
     data class SubscribeChannel(val channelId: String, val subscribe: Boolean) : SyncOperation()
     data class SavePodcast(val podcastId: String, val save: Boolean) : SyncOperation()
     data class SaveEpisode(val episodeId: String, val save: Boolean, val setVideoId: String?) : SyncOperation()
@@ -224,6 +229,10 @@ class SyncUtils @Inject constructor(
         SyncOperation.ClearAllSynced -> "clearAllSynced"
         SyncOperation.ClearPodcastData -> "clearPodcastData"
         is SyncOperation.LikeSong,
+        is SyncOperation.SetSongInLibrary,
+        is SyncOperation.LikeAlbum,
+        is SyncOperation.SubscribeArtist,
+        is SyncOperation.LikePlaylist,
         is SyncOperation.SubscribeChannel,
         is SyncOperation.SavePodcast,
         is SyncOperation.SaveEpisode,
@@ -261,6 +270,10 @@ class SyncUtils @Inject constructor(
             is SyncOperation.AutoSyncPlaylists -> executeSyncAutoSyncPlaylists()
             is SyncOperation.SinglePlaylist -> executeSyncPlaylist(operation.browseId, operation.playlistId)
             is SyncOperation.LikeSong -> executeLikeSong(operation.song)
+            is SyncOperation.SetSongInLibrary -> executeSetSongInLibrary(operation.songId, operation.addToLibrary, operation.feedbackToken)
+            is SyncOperation.LikeAlbum -> executeLikeAlbum(operation.album)
+            is SyncOperation.SubscribeArtist -> executeSubscribeArtist(operation.artist)
+            is SyncOperation.LikePlaylist -> executeLikePlaylist(operation.playlist)
             is SyncOperation.SubscribeChannel -> executeSubscribeChannel(operation.channelId, operation.subscribe)
             is SyncOperation.SavePodcast -> executeSavePodcast(operation.podcastId, operation.save)
             is SyncOperation.SaveEpisode -> executeSaveEpisode(operation.episodeId, operation.save, operation.setVideoId)
@@ -360,6 +373,22 @@ class SyncUtils @Inject constructor(
 
     fun likeSong(s: SongEntity) {
         enqueue(SyncOperation.LikeSong(s))
+    }
+
+    fun setSongInLibrary(songId: String, addToLibrary: Boolean, feedbackToken: String? = null) {
+        enqueue(SyncOperation.SetSongInLibrary(songId, addToLibrary, feedbackToken))
+    }
+
+    fun likeAlbum(album: AlbumEntity) {
+        enqueue(SyncOperation.LikeAlbum(album))
+    }
+
+    fun subscribeArtist(artist: ArtistEntity) {
+        enqueue(SyncOperation.SubscribeArtist(artist))
+    }
+
+    fun likePlaylist(playlist: PlaylistEntity) {
+        enqueue(SyncOperation.LikePlaylist(playlist))
     }
 
     fun subscribeChannel(channelId: String, subscribe: Boolean) {
@@ -635,9 +664,81 @@ class SyncUtils @Inject constructor(
         }
 
         withRetry {
-            YouTube.likeVideo(s.id, s.liked)
+            YouTube.likeVideo(s.id, s.liked).getOrThrow()
         }.onFailure { e ->
             Timber.e(e, "Failed to like song on YouTube: ${s.id}")
+        }
+    }
+
+    private suspend fun executeSetSongInLibrary(
+        songId: String,
+        addToLibrary: Boolean,
+        feedbackToken: String?,
+    ) = withContext(Dispatchers.IO) {
+        if (!isLoggedIn()) {
+            Timber.w("Skipping setSongInLibrary - user not logged in")
+            return@withContext
+        }
+
+        val usedFeedback =
+            if (!feedbackToken.isNullOrBlank()) {
+                withRetry {
+                    YouTube.feedback(listOf(feedbackToken)).getOrThrow()
+                }.getOrElse { false }
+            } else {
+                false
+            }
+
+        if (!usedFeedback) {
+            withRetry {
+                YouTube.toggleSongLibrary(songId, addToLibrary).getOrThrow()
+            }.onFailure { e ->
+                Timber.e(e, "Failed to update library state on YouTube: $songId")
+            }
+        }
+    }
+
+    private suspend fun executeLikeAlbum(album: AlbumEntity) = withContext(Dispatchers.IO) {
+        val playlistId = album.playlistId ?: return@withContext
+        if (!isLoggedIn()) {
+            Timber.w("Skipping likeAlbum - user not logged in")
+            return@withContext
+        }
+
+        withRetry {
+            YouTube.likePlaylist(playlistId, album.bookmarkedAt != null).getOrThrow()
+        }.onFailure { e ->
+            Timber.e(e, "Failed to like album on YouTube: ${album.id}")
+        }
+    }
+
+    private suspend fun executeSubscribeArtist(artist: ArtistEntity) = withContext(Dispatchers.IO) {
+        if (!isLoggedIn()) {
+            Timber.w("Skipping subscribeArtist - user not logged in")
+            return@withContext
+        }
+
+        val targetChannelId = artist.channelId ?: YouTube.getChannelId(artist.id)
+        if (targetChannelId.isEmpty()) return@withContext
+
+        withRetry {
+            YouTube.subscribeChannel(targetChannelId, artist.bookmarkedAt != null).getOrThrow()
+        }.onFailure { e ->
+            Timber.e(e, "Failed to subscribe artist on YouTube: ${artist.id}")
+        }
+    }
+
+    private suspend fun executeLikePlaylist(playlist: PlaylistEntity) = withContext(Dispatchers.IO) {
+        val browseId = playlist.browseId ?: return@withContext
+        if (!isLoggedIn()) {
+            Timber.w("Skipping likePlaylist - user not logged in")
+            return@withContext
+        }
+
+        withRetry {
+            YouTube.likePlaylist(browseId, playlist.bookmarkedAt != null).getOrThrow()
+        }.onFailure { e ->
+            Timber.e(e, "Failed to like playlist on YouTube: ${playlist.id}")
         }
     }
 
@@ -784,7 +885,7 @@ class SyncUtils @Inject constructor(
 
                     localSongs.filterNot { it.id in remoteIds }.forEach { song ->
                         try {
-                            database.update(song.toggleLibrary(syncToYouTube = false))
+                            database.update(song.toggleLibrary())
                             delay(DB_OPERATION_DELAY_MS)
                         } catch (e: Exception) {
                             Timber.e(e, "Failed to update song: ${song.id}")
@@ -796,9 +897,9 @@ class SyncUtils @Inject constructor(
                             val dbSong = database.songEntity(song.id)
                             database.withTransaction {
                                 if (dbSong == null) {
-                                    insert(song.toMediaMetadata()) { it.toggleLibrary(syncToYouTube = false) }
+                                    insert(song.toMediaMetadata()) { it.toggleLibrary() }
                                 } else if (dbSong.inLibrary == null) {
-                                    update(dbSong.toggleLibrary(syncToYouTube = false))
+                                    update(dbSong.toggleLibrary())
                                 }
                             }
                             delay(DB_OPERATION_DELAY_MS)

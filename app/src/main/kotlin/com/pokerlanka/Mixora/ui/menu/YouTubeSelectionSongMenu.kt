@@ -294,11 +294,8 @@ fun YouTubeSelectionSongMenu(
                                         inLibrary(song.id, null)
                                     }
                                 }
-                                coroutineScope.launch {
-                                    // Use the new reliable method that fetches fresh tokens
-                                    songSelection.forEach { song ->
-                                        YouTube.toggleSongLibrary(song.id, false)
-                                    }
+                                songSelection.forEach { song ->
+                                    syncUtils.setSongInLibrary(song.id, false, song.libraryRemoveToken)
                                 }
                             } else {
                                 database.transaction {
@@ -307,15 +304,12 @@ fun YouTubeSelectionSongMenu(
                                         inLibrary(song.id, LocalDateTime.now())
                                     }
                                 }
-                                coroutineScope.launch {
-                                    // Use the new reliable method that fetches fresh tokens
-                                    songSelection
-                                        .filter { song ->
-                                            song.toMediaMetadata().inLibrary == null
-                                        }.forEach { song ->
-                                            YouTube.toggleSongLibrary(song.id, true)
-                                        }
-                                }
+                                songSelection
+                                    .filter { song ->
+                                        song.toMediaMetadata().inLibrary == null
+                                    }.forEach { song ->
+                                        syncUtils.setSongInLibrary(song.id, true, song.libraryAddToken)
+                                    }
                             }
                             clearAction()
                             onDismiss()

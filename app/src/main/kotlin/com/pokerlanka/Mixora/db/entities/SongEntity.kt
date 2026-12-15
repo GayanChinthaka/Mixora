@@ -11,11 +11,6 @@ import androidx.room.ColumnInfo
 import androidx.room.Entity
 import androidx.room.Index
 import androidx.room.PrimaryKey
-import com.pokerlanka.innertube.YouTube
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.SupervisorJob
-import kotlinx.coroutines.launch
 import java.time.LocalDateTime
 
 @Immutable
@@ -67,16 +62,6 @@ data class SongEntity(
     @ColumnInfo(name = "isCached", defaultValue = "0")
     val isCached: Boolean = false,
 ) {
-    companion object {
-        /**
-         * Shared scope for fire-and-forget YouTube sync calls from entity toggle methods.
-         * Uses SupervisorJob so individual failures don't cancel sibling calls,
-         * and lives for the process lifetime (matching the old behavior but without
-         * creating a throwaway scope per call).
-         */
-        internal val ytSyncScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
-    }
-
     fun localToggleLike() =
         copy(
             liked = !liked,
@@ -88,26 +73,14 @@ data class SongEntity(
             liked = !liked,
             likedDate = if (!liked) LocalDateTime.now() else null,
             inLibrary = if (!liked) inLibrary ?: LocalDateTime.now() else inLibrary,
-        ).also {
-            ytSyncScope.launch {
-                YouTube.likeVideo(id, !liked)
-            }
-        }
+        )
 
-    fun toggleLibrary(syncToYouTube: Boolean = true) =
+    fun toggleLibrary() =
         copy(
             liked = if (inLibrary == null) liked else false,
             inLibrary = if (inLibrary == null) LocalDateTime.now() else null,
             likedDate = if (inLibrary == null) likedDate else null,
-        ).also {
-            if (syncToYouTube) {
-                ytSyncScope.launch {
-                    // Use the new reliable method that fetches fresh tokens
-                    val addToLibrary = inLibrary == null
-                    YouTube.toggleSongLibrary(id, addToLibrary)
-                }
-            }
-        }
+        )
 
     fun toggleUploaded() =
         copy(

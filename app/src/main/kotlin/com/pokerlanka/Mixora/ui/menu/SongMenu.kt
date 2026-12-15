@@ -744,16 +744,12 @@ fun SongMenu(
                                         val isInLibrary = currentSong.inLibrary != null
                                         val token =
                                             if (isInLibrary) currentSong.libraryRemoveToken else currentSong.libraryAddToken
-
-                                        token?.let {
-                                            coroutineScope.launch {
-                                                YouTube.feedback(listOf(it))
-                                            }
-                                        }
+                                        val updatedSong = currentSong.toggleLibrary()
 
                                         database.query {
-                                            update(song.song.toggleLibrary())
+                                            update(updatedSong)
                                         }
+                                        syncUtils.setSongInLibrary(currentSong.id, !isInLibrary, token)
                                     },
                                 ),
                             )

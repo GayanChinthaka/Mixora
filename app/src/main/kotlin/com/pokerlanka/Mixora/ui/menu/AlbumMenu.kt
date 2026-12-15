@@ -1,4 +1,4 @@
-﻿/**
+/**
  * Mixora Project (C) 2026
  * Author : Gayan Chinthaka
  * Company: Pokerlanka
@@ -71,6 +71,7 @@ import com.pokerlanka.innertube.YouTube
 import com.pokerlanka.mixora.LocalDatabase
 import com.pokerlanka.mixora.LocalDownloadUtil
 import com.pokerlanka.mixora.LocalPlayerConnection
+import com.pokerlanka.mixora.LocalSyncUtils
 import com.pokerlanka.mixora.R
 import com.pokerlanka.mixora.constants.ListItemHeight
 import com.pokerlanka.mixora.constants.ListThumbnailSize
@@ -106,6 +107,7 @@ fun AlbumMenu(
     val database = LocalDatabase.current
     val downloadUtil = LocalDownloadUtil.current
     val playerConnection = LocalPlayerConnection.current ?: return
+    val syncUtils = LocalSyncUtils.current
     val scope = rememberCoroutineScope()
     val libraryAlbum by database.album(originalAlbum.id).collectAsStateWithLifecycle(initialValue = originalAlbum)
     val album = libraryAlbum ?: originalAlbum
@@ -273,9 +275,11 @@ fun AlbumMenu(
         trailingContent = {
             IconButton(
                 onClick = {
+                    val updatedAlbum = album.album.toggleLike()
                     database.query {
-                        update(album.album.toggleLike())
+                        update(updatedAlbum)
                     }
+                    syncUtils.likeAlbum(updatedAlbum)
                 },
             ) {
                 Icon(

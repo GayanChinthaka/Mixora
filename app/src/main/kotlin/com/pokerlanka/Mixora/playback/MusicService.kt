@@ -1900,14 +1900,12 @@ class MusicService :
             songToToggle?.let {
                 val isInLibrary = it.song.inLibrary != null
                 val token = if (isInLibrary) it.song.libraryRemoveToken else it.song.libraryAddToken
-
-                token?.let { feedbackToken ->
-                    YouTube.feedback(listOf(feedbackToken))
-                }
+                val updatedSong = it.song.toggleLibrary()
 
                 database.query {
-                    update(it.song.toggleLibrary())
+                    update(updatedSong)
                 }
+                syncUtils.setSongInLibrary(it.song.id, !isInLibrary, token)
                 currentMediaMetadata.value = player.currentMetadata
             }
         }

@@ -107,6 +107,7 @@ import com.pokerlanka.innertube.utils.parseCookieString
 import com.pokerlanka.mixora.LocalDatabase
 import com.pokerlanka.mixora.LocalPlayerAwareWindowInsets
 import com.pokerlanka.mixora.LocalPlayerConnection
+import com.pokerlanka.mixora.LocalSyncUtils
 import com.pokerlanka.mixora.R
 import com.pokerlanka.mixora.constants.AutoRadioQueueKey
 import com.pokerlanka.mixora.constants.IncognitoModeKey
@@ -206,6 +207,7 @@ fun CommunityPlaylistCard(
 ) {
     val database = LocalDatabase.current
     val playerConnection = LocalPlayerConnection.current
+    val syncUtils = LocalSyncUtils.current
     val scope = rememberCoroutineScope()
     val isDark = isSystemInDarkTheme()
 
@@ -457,12 +459,14 @@ fun CommunityPlaylistCard(
                                             addSongsToPlaylist(createdPlaylist, songIds)
                                         }
                                     }
+                                    syncUtils.likePlaylist(playlistEntity)
                                 }
                             } else {
+                                val updatedPlaylist = dbPlaylist!!.playlist.toggleLike()
                                 database.transaction {
-                                    val currentPlaylist = dbPlaylist!!.playlist
-                                    update(currentPlaylist.toggleLike())
+                                    update(updatedPlaylist)
                                 }
+                                syncUtils.likePlaylist(updatedPlaylist)
                             }
                         }
                     },
@@ -626,6 +630,7 @@ fun HomeScreen(
     val bottomSheetPageState = LocalBottomSheetPageState.current
     val database = LocalDatabase.current
     val playerConnection = LocalPlayerConnection.current ?: return
+    val syncUtils = LocalSyncUtils.current
     val haptic = LocalHapticFeedback.current
 
     val isPlaying by playerConnection.isEffectivelyPlaying.collectAsStateWithLifecycle()

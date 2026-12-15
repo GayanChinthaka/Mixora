@@ -10,8 +10,6 @@ import androidx.compose.runtime.Immutable
 import androidx.room.ColumnInfo
 import androidx.room.Entity
 import androidx.room.PrimaryKey
-import com.pokerlanka.innertube.YouTube
-import kotlinx.coroutines.launch
 import java.time.LocalDateTime
 
 @Immutable
@@ -48,10 +46,5 @@ data class AlbumEntity(
         inLibrary = if (inLibrary != null) null else LocalDateTime.now()
     )
 
-    fun toggleLike() = localToggleLike().also {
-        SongEntity.ytSyncScope.launch {
-            if (playlistId != null)
-                YouTube.likePlaylist(playlistId, bookmarkedAt == null)
-        }
-    }
+    fun toggleLike() = localToggleLike()
 }

@@ -1,4 +1,4 @@
-﻿/**
+/**
  * Mixora Project (C) 2026
  * Author : Gayan Chinthaka
  * Company: Pokerlanka
@@ -65,6 +65,7 @@ import com.pokerlanka.innertube.utils.completed
 import com.pokerlanka.mixora.LocalDatabase
 import com.pokerlanka.mixora.LocalDownloadUtil
 import com.pokerlanka.mixora.LocalPlayerConnection
+import com.pokerlanka.mixora.LocalSyncUtils
 import com.pokerlanka.mixora.R
 import com.pokerlanka.mixora.constants.ListThumbnailSize
 import com.pokerlanka.mixora.constants.ThumbnailCornerRadius
@@ -111,6 +112,7 @@ fun YouTubePlaylistMenu(
     val database = LocalDatabase.current
     val downloadUtil = LocalDownloadUtil.current
     val playerConnection = LocalPlayerConnection.current ?: return
+    val syncUtils = LocalSyncUtils.current
     val dbPlaylist by database.playlistByBrowseId(playlist.id).collectAsStateWithLifecycle(initialValue = null)
     val isPinned by database.speedDialDao.isPinned(playlist.id).collectAsStateWithLifecycle(initialValue = false)
 
@@ -161,29 +163,32 @@ fun YouTubePlaylistMenu(
                     onClick = {
                         val isCurrentlySaved = dbPlaylist?.playlist?.bookmarkedAt != null
                         if (dbPlaylist?.playlist == null) {
+                            val playlistEntity =
+                                PlaylistEntity(
+                                    name = playlist.title,
+                                    browseId = playlist.id,
+                                    thumbnailUrl = playlist.thumbnail,
+                                    isEditable = playlist.isEditable,
+                                    remoteSongCount =
+                                        playlist.songCountText?.let {
+                                            Regex("""\d+""").find(it)?.value?.toIntOrNull()
+                                        },
+                                    playEndpointParams = playlist.playEndpoint?.params,
+                                    shuffleEndpointParams = playlist.shuffleEndpoint?.params,
+                                    radioEndpointParams = playlist.radioEndpoint?.params,
+                                ).toggleLike()
                             database.transaction {
-                                val playlistEntity =
-                                    PlaylistEntity(
-                                        name = playlist.title,
-                                        browseId = playlist.id,
-                                        thumbnailUrl = playlist.thumbnail,
-                                        isEditable = playlist.isEditable,
-                                        remoteSongCount =
-                                            playlist.songCountText?.let {
-                                                Regex("""\d+""").find(it)?.value?.toIntOrNull()
-                                            },
-                                        playEndpointParams = playlist.playEndpoint?.params,
-                                        shuffleEndpointParams = playlist.shuffleEndpoint?.params,
-                                        radioEndpointParams = playlist.radioEndpoint?.params,
-                                    ).toggleLike()
                                 insert(playlistEntity)
                             }
+                            syncUtils.likePlaylist(playlistEntity)
                         } else {
+                            val currentPlaylist = dbPlaylist!!.playlist
+                            val updatedPlaylist = currentPlaylist.toggleLike()
                             database.transaction {
-                                val currentPlaylist = dbPlaylist!!.playlist
                                 update(currentPlaylist, playlist)
-                                update(currentPlaylist.toggleLike())
+                                update(updatedPlaylist)
                             }
+                            syncUtils.likePlaylist(updatedPlaylist)
                         }
                         coroutineScope.launch(Dispatchers.IO) {
                             if (!isCurrentlySaved) {

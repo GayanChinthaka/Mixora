@@ -469,11 +469,8 @@ fun SelectionSongMenu(
                                                 inLibrary(song.id, null)
                                             }
                                         }
-                                        coroutineScope.launch {
-                                            // Use the new reliable method that fetches fresh tokens
-                                            songSelection.forEach { song ->
-                                                YouTube.toggleSongLibrary(song.id, false)
-                                            }
+                                        songSelection.forEach { song ->
+                                            syncUtils.setSongInLibrary(song.id, false, song.song.libraryRemoveToken)
                                         }
                                     } else {
                                         database.transaction {
@@ -482,14 +479,11 @@ fun SelectionSongMenu(
                                                 inLibrary(song.id, LocalDateTime.now())
                                             }
                                         }
-                                        coroutineScope.launch {
-                                            // Use the new reliable method that fetches fresh tokens
-                                            songSelection
-                                                .filter { it.song.inLibrary == null }
-                                                .forEach { song ->
-                                                    YouTube.toggleSongLibrary(song.id, true)
-                                                }
-                                        }
+                                        songSelection
+                                            .filter { it.song.inLibrary == null }
+                                            .forEach { song ->
+                                                syncUtils.setSongInLibrary(song.id, true, song.song.libraryAddToken)
+                                            }
                                     }
                                 },
                             ),
@@ -680,6 +674,7 @@ fun SelectionMediaMetadataMenu(
     val downloadUtil = LocalDownloadUtil.current
     val coroutineScope = rememberCoroutineScope()
     val playerConnection = LocalPlayerConnection.current ?: return
+    val syncUtils = LocalSyncUtils.current
 
     val allLiked by remember(songSelection) {
         mutableStateOf(songSelection.isNotEmpty() && songSelection.all { it.liked })
@@ -912,11 +907,15 @@ fun SelectionMediaMetadataMenu(
                                     database.query {
                                         if (allLiked) {
                                             songSelection.forEach { song ->
-                                                update(song.toSongEntity().toggleLike())
+                                                val s = song.toSongEntity().toggleLike()
+                                                update(s)
+                                                syncUtils.likeSong(s)
                                             }
                                         } else {
                                             songSelection.filter { !it.liked }.forEach { song ->
-                                                update(song.toSongEntity().toggleLike())
+                                                val s = song.toSongEntity().toggleLike()
+                                                update(s)
+                                                syncUtils.likeSong(s)
                                             }
                                         }
                                     }

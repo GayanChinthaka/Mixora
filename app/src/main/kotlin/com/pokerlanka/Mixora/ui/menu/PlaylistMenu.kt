@@ -1,4 +1,4 @@
-﻿/**
+/**
  * Mixora Project (C) 2026
  * Author : Gayan Chinthaka
  * Company: Pokerlanka
@@ -50,6 +50,7 @@ import com.pokerlanka.innertube.YouTube
 import com.pokerlanka.mixora.LocalDatabase
 import com.pokerlanka.mixora.LocalDownloadUtil
 import com.pokerlanka.mixora.LocalPlayerConnection
+import com.pokerlanka.mixora.LocalSyncUtils
 import com.pokerlanka.mixora.R
 import com.pokerlanka.mixora.db.entities.Playlist
 import com.pokerlanka.mixora.db.entities.PlaylistSong
@@ -89,6 +90,7 @@ fun PlaylistMenu(
     val database = LocalDatabase.current
     val downloadUtil = LocalDownloadUtil.current
     val playerConnection = LocalPlayerConnection.current ?: return
+    val syncUtils = LocalSyncUtils.current
     val dbPlaylist by database.playlist(playlist.id).collectAsStateWithLifecycle(initialValue = playlist)
     var songs by remember {
         mutableStateOf(emptyList<Song>())
@@ -239,14 +241,21 @@ fun PlaylistMenu(
                     onClick = {
                         showDeletePlaylistDialog = false
                         onDismiss()
-                        database.transaction {
-                            // First toggle the like using the same logic as the like button
+                        val unbookmarkedPlaylist =
                             if (playlist.playlist.bookmarkedAt != null) {
-                                // Using the same toggleLike() method that's used in the like button
-                                update(playlist.playlist.toggleLike())
+                                playlist.playlist.toggleLike()
+                            } else {
+                                null
+                            }
+                        database.transaction {
+                            if (unbookmarkedPlaylist != null) {
+                                update(unbookmarkedPlaylist)
                             }
                             // Then delete the playlist
                             delete(playlist.playlist)
+                        }
+                        if (unbookmarkedPlaylist != null) {
+                            syncUtils.likePlaylist(unbookmarkedPlaylist)
                         }
 
                         coroutineScope.launch(Dispatchers.IO) {
@@ -266,9 +275,11 @@ fun PlaylistMenu(
             if (playlist.playlist.isEditable != true) {
                 IconButton(
                     onClick = {
+                        val updatedPlaylist = dbPlaylist?.playlist?.toggleLike() ?: return@IconButton
                         database.query {
-                            dbPlaylist?.playlist?.toggleLike()?.let { update(it) }
+                            update(updatedPlaylist)
                         }
+                        syncUtils.likePlaylist(updatedPlaylist)
                     },
                 ) {
                     Icon(

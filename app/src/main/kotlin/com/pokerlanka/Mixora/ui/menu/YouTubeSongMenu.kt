@@ -242,8 +242,8 @@ fun YouTubeSongMenu(
                             librarySong.let { librarySong ->
                                 val s: SongEntity
                                 if (librarySong == null) {
-                                    insert(song.toMediaMetadata(), SongEntity::toggleLike)
-                                    s = song.toMediaMetadata().toSongEntity().let(SongEntity::toggleLike)
+                                    s = song.toMediaMetadata().toSongEntity().toggleLike()
+                                    insert(song.toMediaMetadata()) { s }
                                 } else {
                                     s = librarySong.song.toggleLike()
                                     update(s)
@@ -522,11 +522,7 @@ fun YouTubeSongMenu(
                             },
                             onClick = {
                                 val isInLibrary = librarySong?.song?.inLibrary != null
-
-                                // Use the new reliable method that fetches fresh tokens
-                                coroutineScope.launch {
-                                    YouTube.toggleSongLibrary(song.id, !isInLibrary)
-                                }
+                                val token = if (isInLibrary) song.libraryRemoveToken else song.libraryAddToken
 
                                 if (isInLibrary) {
                                     database.query {
@@ -543,6 +539,7 @@ fun YouTubeSongMenu(
                                         )
                                     }
                                 }
+                                syncUtils.setSongInLibrary(song.id, !isInLibrary, token)
                             }
                         )
                     )

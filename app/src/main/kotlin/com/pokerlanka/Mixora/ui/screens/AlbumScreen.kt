@@ -76,6 +76,7 @@ import com.pokerlanka.mixora.LocalDatabase
 import com.pokerlanka.mixora.LocalDownloadUtil
 import com.pokerlanka.mixora.LocalPlayerAwareWindowInsets
 import com.pokerlanka.mixora.LocalPlayerConnection
+import com.pokerlanka.mixora.LocalSyncUtils
 import com.pokerlanka.mixora.R
 import com.pokerlanka.mixora.constants.HideExplicitKey
 import com.pokerlanka.mixora.constants.HideVideoSongsKey
@@ -109,6 +110,7 @@ fun AlbumScreen(
     val haptic = LocalHapticFeedback.current
     val coroutineScope = rememberCoroutineScope()
     val playerConnection = LocalPlayerConnection.current ?: return
+    val syncUtils = LocalSyncUtils.current
 
     val scope = rememberCoroutineScope()
 
@@ -295,9 +297,11 @@ fun AlbumScreen(
                         // Like Button - Smaller secondary button
                         Surface(
                             onClick = {
+                                val updatedAlbum = albumWithSongs.album.toggleLike()
                                 database.query {
-                                    update(albumWithSongs.album.toggleLike())
+                                    update(updatedAlbum)
                                 }
+                                syncUtils.likeAlbum(updatedAlbum)
                             },
                             shape = CircleShape,
                             color = MaterialTheme.colorScheme.surfaceVariant,
