@@ -7,9 +7,6 @@
 package com.pokerlanka.mixora.ui.player
 
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.FastOutSlowInEasing
-import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.background
@@ -20,9 +17,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -38,7 +33,6 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Stable
@@ -46,11 +40,8 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -58,19 +49,18 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
-import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.media3.common.C
 import androidx.media3.common.MediaItem
 import androidx.media3.common.Player
 import coil3.compose.AsyncImage
@@ -88,9 +78,7 @@ import com.pokerlanka.mixora.ui.component.CastButton
 import com.pokerlanka.mixora.utils.makeTimeString
 import com.pokerlanka.mixora.utils.rememberEnumPreference
 import com.pokerlanka.mixora.utils.rememberPreference
-import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.launch
 
 /**
  * Pre-calculated thumbnail dimensions to avoid repeated calculations during recomposition.
@@ -156,8 +144,6 @@ fun Thumbnail(
     sleepTimerTimeLeft: Long = 0L,
 ) {
     val playerConnection = LocalPlayerConnection.current ?: return
-    val context = LocalContext.current
-    val layoutDirection = LocalLayoutDirection.current
 
     // Collect states from PlayerConnection
     val mediaMetadata by playerConnection.mediaMetadata.collectAsState()
@@ -229,11 +215,6 @@ fun Thumbnail(
         }
     }
 
-    // Seek effect state
-    var showSeekEffect by remember { mutableStateOf(false) }
-    var seekDirection by remember { mutableStateOf("") }
-    var seekEffectTrigger by remember { mutableLongStateOf(0L) }
-
     Box(
         modifier = modifier
             .graphicsLayer {
@@ -301,14 +282,6 @@ fun Thumbnail(
                         )
                     }
 
-                    val onSeekCallback = remember {
-                        { direction: String, showEffect: Boolean ->
-                            seekDirection = direction
-                            showSeekEffect = showEffect
-                            seekEffectTrigger = System.currentTimeMillis()
-                        }
-                    }
-
                     val isScrollEnabled by remember(swipeThumbnail) {
                         derivedStateOf { swipeThumbnail && isPlayerExpanded() }
                     }
@@ -338,10 +311,7 @@ fun Thumbnail(
                                 item = mediaItem,
                                 dimensions = dimensions,
                                 textBackgroundColor = textBackgroundColor,
-                                layoutDirection = layoutDirection,
-                                onSeek = onSeekCallback,
                                 playerConnection = playerConnection,
-                                context = context,
                                 isLandscape = isLandscape,
                                 cropArtwork = cropArtwork,
                                 currentMediaId = mediaMetadata?.id,
@@ -355,23 +325,6 @@ fun Thumbnail(
                     }
                 }
             }
-        }
-
-        // Seek effect
-        LaunchedEffect(seekEffectTrigger) {
-            if (seekEffectTrigger > 0L && showSeekEffect) {
-                delay(1000)
-                showSeekEffect = false
-            }
-        }
-
-        AnimatedVisibility(
-            visible = showSeekEffect,
-            enter = fadeIn(),
-            exit = fadeOut(),
-            modifier = Modifier.align(Alignment.Center)
-        ) {
-            SeekEffectOverlay(seekDirection = seekDirection)
         }
     }
 }
@@ -457,34 +410,150 @@ private fun ThumbnailItem(
     item: MediaItem,
     dimensions: ThumbnailDimensions,
     textBackgroundColor: Color,
-    layoutDirection: LayoutDirection,
-    onSeek: (String, Boolean) -> Unit,
     playerConnection: com.pokerlanka.mixora.playback.PlayerConnection,
-    context: android.content.Context,
     isLandscape: Boolean = false,
     cropArtwork: Boolean = false,
     currentMediaId: String? = null,
     currentMediaThumbnail: String? = null,
     modifier: Modifier = Modifier,
 ) {
-    val coroutineScope = rememberCoroutineScope()
+    val haptics = LocalHapticFeedback.current
 
-    // Flash animation alpha for the 3 columns
-    val leftFlashAlpha = remember { Animatable(0f) }
-    val centerFlashAlpha = remember { Animatable(0f) }
-    val rightFlashAlpha = remember { Animatable(0f) }
+    // Center play/pause circular ripple state
+    var centerTapPulseKey by remember { mutableIntStateOf(0) }
+    var centerTapIsPlaying by remember { mutableStateOf(true) }
 
-    // Tap counting and continuous seek accumulation state
-    var leftTapCount by remember { mutableIntStateOf(0) }
-    var leftAccumulatedSec by remember { mutableIntStateOf(0) }
-    var leftResetJob by remember { mutableStateOf<Job?>(null) }
+    // Double-tap seek state (kept inside the thumbnail so the curved ripple aligns to the art)
+    var showSeekBack by remember { mutableStateOf(false) }
+    var showSeekForward by remember { mutableStateOf(false) }
+    var backSeekSeconds by remember { mutableIntStateOf(0) }
+    var forwardSeekSeconds by remember { mutableIntStateOf(0) }
+    var seekPulseKey by remember { mutableIntStateOf(0) }
+    var pendingTargetMs by remember { mutableStateOf<Long?>(null) }
+    var pendingTapZone by remember { mutableStateOf<ThumbnailTapZone?>(null) }
+    var pendingTapNonce by remember { mutableIntStateOf(0) }
 
-    var rightTapCount by remember { mutableIntStateOf(0) }
-    var rightAccumulatedSec by remember { mutableIntStateOf(0) }
-    var rightResetJob by remember { mutableStateOf<Job?>(null) }
+    LaunchedEffect(currentMediaId) {
+        centerTapPulseKey = 0
+        showSeekBack = false
+        showSeekForward = false
+        backSeekSeconds = 0
+        forwardSeekSeconds = 0
+        seekPulseKey = 0
+        pendingTargetMs = null
+        pendingTapZone = null
+    }
 
+    LaunchedEffect(pendingTapZone, pendingTapNonce) {
+        if (pendingTapZone != null) {
+            delay(DOUBLE_TAP_SEEK_TIMEOUT_MS)
+            pendingTapZone = null
+        }
+    }
 
-    val overlayColor = MaterialTheme.colorScheme.onSurface
+    LaunchedEffect(seekPulseKey) {
+        if (seekPulseKey > 0) {
+            delay(SEEK_OVERLAY_DURATION_MS)
+            showSeekBack = false
+            showSeekForward = false
+            pendingTargetMs = null
+            // Reset the numeric read-out only after AnimatedVisibility finishes fading out.
+            delay(SEEK_RESET_AFTER_FADE_MS)
+            backSeekSeconds = 0
+            forwardSeekSeconds = 0
+        }
+    }
+
+    fun toggleCenterPlayPause() {
+        val castHandler = playerConnection.service.castConnectionHandler
+        val isCasting = castHandler?.isCasting?.value == true
+        val castIsPlaying = castHandler?.castIsPlaying?.value == true
+        val playbackState = playerConnection.playbackState.value
+
+        val willBePlaying =
+            if (isCasting) {
+                if (castIsPlaying) {
+                    castHandler.pause()
+                    false
+                } else {
+                    castHandler.play()
+                    true
+                }
+            } else if (playbackState == Player.STATE_ENDED) {
+                playerConnection.player.seekTo(0, 0)
+                playerConnection.player.playWhenReady = true
+                true
+            } else {
+                val nextPlaying = !playerConnection.player.playWhenReady
+                playerConnection.togglePlayPause()
+                nextPlaying
+            }
+
+        centerTapIsPlaying = willBePlaying
+        centerTapPulseKey++
+    }
+
+    fun performSeek(forward: Boolean) {
+        val castHandler = playerConnection.service.castConnectionHandler
+        val isCasting = castHandler?.isCasting?.value == true
+        val currentPosition =
+            if (isCasting) {
+                castHandler.castPosition.value
+            } else {
+                playerConnection.player.currentPosition
+            }
+        val rawDuration =
+            if (isCasting) {
+                castHandler.castDuration.value
+            } else {
+                playerConnection.player.duration
+            }
+        val metadataDuration =
+            playerConnection.mediaMetadata.value
+                ?.duration
+                ?.takeIf { it > 0 }
+                ?.toLong()
+                ?.times(1000L)
+        val durationMs = rawDuration.takeIf { it > 0L && it != C.TIME_UNSET } ?: metadataDuration
+
+        val continuing = if (forward) showSeekForward else showSeekBack
+        val deltaMs = if (forward) DOUBLE_TAP_SEEK_STEP_MS else -DOUBLE_TAP_SEEK_STEP_MS
+        val targetMs =
+            computeSeekTargetMs(
+                currentPositionMs = currentPosition,
+                pendingTargetMs = pendingTargetMs,
+                durationMs = durationMs,
+                deltaMs = deltaMs,
+                continuing = continuing,
+            )
+        pendingTargetMs = targetMs
+
+        if (forward) {
+            showSeekBack = false
+            backSeekSeconds = 0
+            forwardSeekSeconds =
+                if (continuing) {
+                    forwardSeekSeconds + DOUBLE_TAP_SEEK_STEP_SECONDS
+                } else {
+                    DOUBLE_TAP_SEEK_STEP_SECONDS
+                }
+            showSeekForward = true
+        } else {
+            showSeekForward = false
+            forwardSeekSeconds = 0
+            backSeekSeconds =
+                if (continuing) {
+                    backSeekSeconds + DOUBLE_TAP_SEEK_STEP_SECONDS
+                } else {
+                    DOUBLE_TAP_SEEK_STEP_SECONDS
+                }
+            showSeekBack = true
+        }
+
+        seekPulseKey++
+        playerConnection.seekTo(targetMs)
+        haptics.performHapticFeedback(HapticFeedbackType.GestureThresholdActivate)
+    }
 
     Box(
         modifier = modifier
@@ -520,128 +589,63 @@ private fun ThumbnailItem(
                 cropArtwork = cropArtwork
             )
 
+            // Center play/pause circular fade-out ripple with icon
+            CenterTapRipple(
+                pulseKey = centerTapPulseKey,
+                isPlaying = centerTapIsPlaying,
+                modifier = Modifier.matchParentSize(),
+            )
 
-            // 3-Column Touch Layer with Flash Overlays
-            CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
-                Row(modifier = Modifier.fillMaxSize()) {
-                    // Column 1: Backward Seek (Left 1/3)
-                    Box(
-                        modifier = Modifier
-                            .weight(1f)
-                            .fillMaxHeight()
-                            .background(overlayColor.copy(alpha = leftFlashAlpha.value))
-                            .pointerInput(Unit) {
-                                detectTapGestures(
-                                    onTap = {
-                                        coroutineScope.launch {
-                                            leftFlashAlpha.snapTo(0.22f)
-                                            leftFlashAlpha.animateTo(0f, tween(300, easing = FastOutSlowInEasing))
-                                        }
-
-                                        leftResetJob?.cancel()
-                                        leftTapCount++
-
-                                        if (leftTapCount == 1) {
-                                            leftResetJob = coroutineScope.launch {
-                                                delay(400)
-                                                leftTapCount = 0
-                                                leftAccumulatedSec = 0
-                                            }
-                                        } else {
-                                            leftAccumulatedSec += 5
-                                            val currentPosition = playerConnection.player.currentPosition
-                                            playerConnection.player.seekTo((currentPosition - 5000L).coerceAtLeast(0))
-                                            onSeek(context.getString(R.string.seek_backward_accumulated, leftAccumulatedSec), true)
-
-                                            leftResetJob = coroutineScope.launch {
-                                                delay(650)
-                                                leftTapCount = 0
-                                                leftAccumulatedSec = 0
-                                            }
-                                        }
+            // Touch zone detector (left 1/3 back, center 1/3 play/pause, right 1/3 forward).
+            // Sits beneath CastButton so Cast taps are not intercepted.
+            Box(
+                modifier = Modifier
+                    .matchParentSize()
+                    .pointerInput(item.mediaId) {
+                        detectTapGestures(
+                            onTap = { offset ->
+                                val zone = thumbnailTapZoneOf(offset.x, size.width.toFloat())
+                                when (
+                                    resolveSeekTap(
+                                        zone = zone,
+                                        pendingZone = pendingTapZone,
+                                        isSeekBackActive = showSeekBack,
+                                        isSeekForwardActive = showSeekForward,
+                                    )
+                                ) {
+                                    SeekTapOutcome.TOGGLE_PLAY_PAUSE -> {
+                                        pendingTapZone = null
+                                        toggleCenterPlayPause()
                                     }
-                                )
-                            }
-                    )
 
-                    // Column 2: Play / Pause (Center 1/3)
-                    Box(
-                        modifier = Modifier
-                            .weight(1f)
-                            .fillMaxHeight()
-                            .background(overlayColor.copy(alpha = centerFlashAlpha.value))
-                            .pointerInput(Unit) {
-                                detectTapGestures(
-                                    onTap = {
-                                        coroutineScope.launch {
-                                            centerFlashAlpha.snapTo(0.22f)
-                                            centerFlashAlpha.animateTo(0f, tween(300, easing = FastOutSlowInEasing))
-                                        }
-
-                                        val isCasting = playerConnection.service.castConnectionHandler?.isCasting?.value == true
-                                        val castIsPlaying = playerConnection.service.castConnectionHandler?.castIsPlaying?.value == true
-                                        val castHandler = playerConnection.service.castConnectionHandler
-                                        val playbackState = playerConnection.playbackState.value
-
-                                        if (isCasting) {
-                                            if (castIsPlaying) {
-                                                castHandler?.pause()
-                                            } else {
-                                                castHandler?.play()
-                                            }
-                                        } else if (playbackState == Player.STATE_ENDED) {
-                                            playerConnection.player.seekTo(0, 0)
-                                            playerConnection.player.playWhenReady = true
-                                        } else {
-                                            playerConnection.togglePlayPause()
-                                        }
+                                    SeekTapOutcome.SEEK_BACK -> {
+                                        pendingTapZone = null
+                                        performSeek(forward = false)
                                     }
-                                )
-                            }
-                    )
 
-                    // Column 3: Forward Seek (Right 1/3)
-                    Box(
-                        modifier = Modifier
-                            .weight(1f)
-                            .fillMaxHeight()
-                            .background(overlayColor.copy(alpha = rightFlashAlpha.value))
-                            .pointerInput(Unit) {
-                                detectTapGestures(
-                                    onTap = {
-                                        coroutineScope.launch {
-                                            rightFlashAlpha.snapTo(0.22f)
-                                            rightFlashAlpha.animateTo(0f, tween(300, easing = FastOutSlowInEasing))
-                                        }
-
-                                        rightResetJob?.cancel()
-                                        rightTapCount++
-
-                                        if (rightTapCount == 1) {
-                                            rightResetJob = coroutineScope.launch {
-                                                delay(400)
-                                                rightTapCount = 0
-                                                rightAccumulatedSec = 0
-                                            }
-                                        } else {
-                                            rightAccumulatedSec += 5
-                                            val currentPosition = playerConnection.player.currentPosition
-                                            val duration = playerConnection.player.duration
-                                            playerConnection.player.seekTo((currentPosition + 5000L).coerceAtMost(duration))
-                                            onSeek(context.getString(R.string.seek_forward_accumulated, rightAccumulatedSec), true)
-
-                                            rightResetJob = coroutineScope.launch {
-                                                delay(650)
-                                                rightTapCount = 0
-                                                rightAccumulatedSec = 0
-                                            }
-                                        }
+                                    SeekTapOutcome.SEEK_FORWARD -> {
+                                        pendingTapZone = null
+                                        performSeek(forward = true)
                                     }
-                                )
+
+                                    SeekTapOutcome.NONE -> {
+                                        pendingTapZone = zone
+                                        pendingTapNonce++
+                                    }
+                                }
                             }
-                    )
-                }
-            }
+                        )
+                    }
+            )
+
+            SeekAnimationOverlay(
+                showSeekBack = showSeekBack,
+                showSeekForward = showSeekForward,
+                backSeekSeconds = backSeekSeconds,
+                forwardSeekSeconds = forwardSeekSeconds,
+                pulseKey = seekPulseKey,
+                modifier = Modifier.matchParentSize(),
+            )
 
             // Cast button at top-right corner of thumbnail
             CastButton(
@@ -706,24 +710,4 @@ private fun ThumbnailImage(
             modifier = Modifier.fillMaxSize()
         )
     }
-}
-
-/**
- * Seek effect overlay showing seek direction.
- */
-@Composable
-private fun SeekEffectOverlay(
-    seekDirection: String,
-    modifier: Modifier = Modifier
-) {
-    Text(
-        text = seekDirection,
-        color = Color.White,
-        fontSize = 16.sp,
-        fontWeight = FontWeight.Bold,
-        textAlign = TextAlign.Center,
-        modifier = modifier
-            .background(Color.Black.copy(alpha = 0.7f), RoundedCornerShape(8.dp))
-            .padding(8.dp)
-    )
 }

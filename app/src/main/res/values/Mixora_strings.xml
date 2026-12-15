@@ -67,8 +67,8 @@
         <item quantity="other">%d times</item>
     </plurals>
 
-    <string name="seek_forward_accumulated">+%1$d seconds &gt;&gt;&gt;</string>
-    <string name="seek_backward_accumulated">&lt;&lt;&lt; -%1$d seconds</string>
+    <string name="player_seek_seconds_forward">+%1$d</string>
+    <string name="player_seek_seconds_back">-%1$d</string>
 
     <string name="similar_content">Similar content</string>
     <string name="display_density">Display density</string>
