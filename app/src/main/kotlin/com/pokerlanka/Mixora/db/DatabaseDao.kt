@@ -85,10 +85,10 @@ interface DatabaseDao {
     @Query("SELECT * FROM song WHERE id = :songId LIMIT 1")
     suspend fun songEntity(songId: String): SongEntity?
 
-    @Query("SELECT * FROM song WHERE liked ORDER BY title")
+    @Query("SELECT * FROM song WHERE liked AND isLocal = 0 ORDER BY title")
     suspend fun likedSongEntitiesByNameAsc(): List<SongEntity>
 
-    @Query("SELECT * FROM song WHERE inLibrary IS NOT NULL ORDER BY title")
+    @Query("SELECT * FROM song WHERE inLibrary IS NOT NULL AND isLocal = 0 ORDER BY title")
     suspend fun librarySongEntitiesByNameAsc(): List<SongEntity>
 
     @Query("SELECT * FROM song WHERE isUploaded = 1 ORDER BY title")
@@ -106,7 +106,7 @@ interface DatabaseDao {
     @Query("SELECT * FROM album WHERE id = :albumId LIMIT 1")
     suspend fun albumEntity(albumId: String): AlbumEntity?
 
-    @Query("SELECT * FROM album WHERE bookmarkedAt IS NOT NULL ORDER BY title")
+    @Query("SELECT * FROM album WHERE bookmarkedAt IS NOT NULL AND isLocal = 0 ORDER BY title")
     suspend fun likedAlbumEntitiesByNameAsc(): List<AlbumEntity>
 
     @Query("SELECT * FROM album WHERE isUploaded = 1 ORDER BY title")
@@ -115,7 +115,7 @@ interface DatabaseDao {
     @Query("SELECT * FROM artist WHERE id = :artistId LIMIT 1")
     suspend fun artistEntity(artistId: String): ArtistEntity?
 
-    @Query("SELECT * FROM artist WHERE bookmarkedAt IS NOT NULL ORDER BY name")
+    @Query("SELECT * FROM artist WHERE bookmarkedAt IS NOT NULL AND isLocal = 0 ORDER BY name")
     suspend fun bookmarkedArtistEntitiesByNameAsc(): List<ArtistEntity>
 
     @Query("SELECT * FROM playlist ORDER BY name")
