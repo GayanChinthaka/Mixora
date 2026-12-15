@@ -162,6 +162,7 @@ import com.pokerlanka.mixora.extensions.collect
 import com.pokerlanka.mixora.extensions.collectLatest
 import com.pokerlanka.mixora.extensions.currentMetadata
 import com.pokerlanka.mixora.extensions.findNextMediaItemById
+import com.pokerlanka.mixora.extensions.isSyncEnabled
 import com.pokerlanka.mixora.extensions.mediaItems
 import com.pokerlanka.mixora.extensions.metadata
 import com.pokerlanka.mixora.extensions.setOffloadEnabled
@@ -3445,10 +3446,9 @@ class MusicService :
         }
         val mediaItem = eventTime.timeline.getWindow(eventTime.windowIndex, Timeline.Window()).mediaItem
         val historyDurationMs = dataStore[HistoryDuration]?.times(1000f) ?: 30000f
+        val isListenHistoryPaused = dataStore.get(PauseListenHistoryKey, false)
 
-        if (playbackStats.totalPlayTimeMs >= historyDurationMs &&
-            !dataStore.get(PauseListenHistoryKey, false)
-        ) {
+        if (playbackStats.totalPlayTimeMs >= historyDurationMs && !isListenHistoryPaused) {
             database.query {
                 incrementTotalPlayTime(mediaItem.mediaId, playbackStats.totalPlayTimeMs)
                 try {
@@ -3464,8 +3464,10 @@ class MusicService :
             }
         }
 
-        if (playbackStats.totalPlayTimeMs >= historyDurationMs) {
+        if (playbackStats.totalPlayTimeMs >= historyDurationMs && !isListenHistoryPaused) {
             scope.launch(Dispatchers.IO) {
+                if (!isSyncEnabled()) return@launch
+                if (database.songEntity(mediaItem.mediaId)?.isLocal == true) return@launch
                 val playbackUrl =
                     playbackUrlCache[cacheKey(mediaItem.mediaId)]
                         ?: YTPlayerUtils

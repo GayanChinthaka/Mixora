@@ -20,6 +20,7 @@ import com.pokerlanka.mixora.constants.IncognitoModeKey
 import com.pokerlanka.mixora.constants.InnerTubeCookieKey
 import com.pokerlanka.mixora.constants.LastFullSyncKey
 import com.pokerlanka.mixora.constants.SYNC_COOLDOWN
+import com.pokerlanka.mixora.constants.YtmSyncKey
 import com.pokerlanka.mixora.db.MusicDatabase
 import com.pokerlanka.mixora.db.entities.AlbumEntity
 import com.pokerlanka.mixora.db.entities.ArtistEntity
@@ -294,6 +295,16 @@ class SyncUtils @Inject constructor(
             cookie?.let { "SAPISID" in parseCookieString(it) } ?: false
         } catch (e: Exception) {
             Timber.e(e, "Error checking login status")
+            false
+        }
+    }
+
+    private suspend fun isAutoSyncEnabled(): Boolean {
+        if (!isLoggedIn()) return false
+        return try {
+            context.dataStore.data.map { it[YtmSyncKey] ?: true }.first()
+        } catch (e: Exception) {
+            Timber.e(e, "Error checking auto-sync preference")
             false
         }
     }
@@ -658,8 +669,8 @@ class SyncUtils @Inject constructor(
     }
 
     private suspend fun executeLikeSong(s: SongEntity) = withContext(Dispatchers.IO) {
-        if (!isLoggedIn()) {
-            Timber.w("Skipping likeSong - user not logged in")
+        if (!isAutoSyncEnabled()) {
+            Timber.d("Skipping likeSong - auto-sync disabled or user not logged in")
             return@withContext
         }
 
@@ -675,8 +686,8 @@ class SyncUtils @Inject constructor(
         addToLibrary: Boolean,
         feedbackToken: String?,
     ) = withContext(Dispatchers.IO) {
-        if (!isLoggedIn()) {
-            Timber.w("Skipping setSongInLibrary - user not logged in")
+        if (!isAutoSyncEnabled()) {
+            Timber.d("Skipping setSongInLibrary - auto-sync disabled or user not logged in")
             return@withContext
         }
 
@@ -700,8 +711,8 @@ class SyncUtils @Inject constructor(
 
     private suspend fun executeLikeAlbum(album: AlbumEntity) = withContext(Dispatchers.IO) {
         val playlistId = album.playlistId ?: return@withContext
-        if (!isLoggedIn()) {
-            Timber.w("Skipping likeAlbum - user not logged in")
+        if (!isAutoSyncEnabled()) {
+            Timber.d("Skipping likeAlbum - auto-sync disabled or user not logged in")
             return@withContext
         }
 
@@ -713,8 +724,8 @@ class SyncUtils @Inject constructor(
     }
 
     private suspend fun executeSubscribeArtist(artist: ArtistEntity) = withContext(Dispatchers.IO) {
-        if (!isLoggedIn()) {
-            Timber.w("Skipping subscribeArtist - user not logged in")
+        if (!isAutoSyncEnabled()) {
+            Timber.d("Skipping subscribeArtist - auto-sync disabled or user not logged in")
             return@withContext
         }
 
@@ -730,8 +741,8 @@ class SyncUtils @Inject constructor(
 
     private suspend fun executeLikePlaylist(playlist: PlaylistEntity) = withContext(Dispatchers.IO) {
         val browseId = playlist.browseId ?: return@withContext
-        if (!isLoggedIn()) {
-            Timber.w("Skipping likePlaylist - user not logged in")
+        if (!isAutoSyncEnabled()) {
+            Timber.d("Skipping likePlaylist - auto-sync disabled or user not logged in")
             return@withContext
         }
 
@@ -744,14 +755,14 @@ class SyncUtils @Inject constructor(
 
     private suspend fun executeSubscribeChannel(channelId: String, subscribe: Boolean) = withContext(Dispatchers.IO) {
         Timber.d("[CHANNEL_TOGGLE] executeSubscribeChannel called: channelId=$channelId, subscribe=$subscribe")
-        if (!isLoggedIn()) {
-            Timber.d("[CHANNEL_TOGGLE] Skipping subscribeChannel - user not logged in")
+        if (!isAutoSyncEnabled()) {
+            Timber.d("[CHANNEL_TOGGLE] Skipping subscribeChannel - auto-sync disabled or user not logged in")
             return@withContext
         }
 
         Timber.d("[CHANNEL_TOGGLE] User is logged in, calling YouTube.subscribeChannel")
         withRetry {
-            YouTube.subscribeChannel(channelId, subscribe)
+            YouTube.subscribeChannel(channelId, subscribe).getOrThrow()
         }.onSuccess {
             Timber.d("[CHANNEL_TOGGLE] Successfully subscribed/unsubscribed channel: $channelId")
             PodcastRefreshTrigger.triggerRefresh()
@@ -762,14 +773,14 @@ class SyncUtils @Inject constructor(
 
     private suspend fun executeSavePodcast(podcastId: String, save: Boolean) = withContext(Dispatchers.IO) {
         Timber.d("[PODCAST_TOGGLE] executeSavePodcast called: podcastId=$podcastId, save=$save")
-        if (!isLoggedIn()) {
-            Timber.d("[PODCAST_TOGGLE] Skipping savePodcast - user not logged in")
+        if (!isAutoSyncEnabled()) {
+            Timber.d("[PODCAST_TOGGLE] Skipping savePodcast - auto-sync disabled or user not logged in")
             return@withContext
         }
 
         Timber.d("[PODCAST_TOGGLE] User is logged in, calling YouTube.savePodcast")
         withRetry {
-            YouTube.savePodcast(podcastId, save)
+            YouTube.savePodcast(podcastId, save).getOrThrow()
         }.onSuccess {
             Timber.d("[PODCAST_TOGGLE] Successfully saved/unsaved podcast: $podcastId")
         }.onFailure { e ->
@@ -778,21 +789,21 @@ class SyncUtils @Inject constructor(
     }
 
     private suspend fun executeSaveEpisode(episodeId: String, save: Boolean, setVideoId: String?) = withContext(Dispatchers.IO) {
-        if (!isLoggedIn()) {
-            Timber.d("Skipping saveEpisode - user not logged in")
+        if (!isAutoSyncEnabled()) {
+            Timber.d("Skipping saveEpisode - auto-sync disabled or user not logged in")
             return@withContext
         }
 
         if (save) {
             withRetry {
-                YouTube.addEpisodeToSavedEpisodes(episodeId)
+                YouTube.addEpisodeToSavedEpisodes(episodeId).getOrThrow()
             }.onFailure { e ->
                 Timber.e(e, "Failed to save episode: $episodeId")
             }
         } else {
             if (setVideoId != null) {
                 withRetry {
-                    YouTube.removeEpisodeFromSavedEpisodes(episodeId, setVideoId)
+                    YouTube.removeEpisodeFromSavedEpisodes(episodeId, setVideoId).getOrThrow()
                 }.onFailure { e ->
                     Timber.e(e, "Failed to remove episode: $episodeId")
                 }
@@ -1808,6 +1819,7 @@ class SyncUtils @Inject constructor(
         playlistId: String,
         songId: String,
     ): Boolean {
+        if (!isAutoSyncEnabled()) return false
         markPlaylistModifying(playlistId)
         return try {
             runQueuedPlaylistEdit {
@@ -1831,6 +1843,7 @@ class SyncUtils @Inject constructor(
         markPlaylistModifying(playlistId)
         syncScope.launch {
             try {
+                if (!isAutoSyncEnabled()) return@launch
                 runQueuedPlaylistEdit {
                     var setVideoId = getSetVideoId()
 
