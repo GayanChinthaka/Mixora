@@ -8,6 +8,10 @@
 package com.pokerlanka.mixora.utils
 
 import android.content.Context
+import android.net.ConnectivityManager
+import android.net.Network
+import android.net.NetworkCapabilities
+import android.net.NetworkRequest
 import com.pokerlanka.innertube.YouTube
 import com.pokerlanka.innertube.models.AlbumItem
 import com.pokerlanka.innertube.models.ArtistItem
@@ -16,6 +20,10 @@ import com.pokerlanka.innertube.models.PodcastItem
 import com.pokerlanka.innertube.models.SongItem
 import com.pokerlanka.innertube.utils.completed
 import com.pokerlanka.innertube.utils.parseCookieString
+import com.pokerlanka.mixora.constants.AccountChannelHandleKey
+import com.pokerlanka.mixora.constants.AccountEmailKey
+import com.pokerlanka.mixora.constants.AccountNameKey
+import com.pokerlanka.mixora.constants.DataSyncIdKey
 import com.pokerlanka.mixora.constants.IncognitoModeKey
 import com.pokerlanka.mixora.constants.InnerTubeCookieKey
 import com.pokerlanka.mixora.constants.LastFullSyncKey
@@ -25,6 +33,8 @@ import com.pokerlanka.mixora.constants.YtmSyncKey
 import com.pokerlanka.mixora.db.MusicDatabase
 import com.pokerlanka.mixora.db.entities.AlbumEntity
 import com.pokerlanka.mixora.db.entities.ArtistEntity
+import com.pokerlanka.mixora.db.entities.PendingSyncEntity
+import com.pokerlanka.mixora.db.entities.PendingSyncType
 import com.pokerlanka.mixora.db.entities.PlaylistEntity
 import com.pokerlanka.mixora.db.entities.PlaylistSongMap
 import com.pokerlanka.mixora.db.entities.PodcastEntity
@@ -65,6 +75,7 @@ import java.util.concurrent.atomic.AtomicInteger
 
 sealed class SyncOperation {
     data object FullSync : SyncOperation()
+    data object FlushPending : SyncOperation()
     data object LikedSongs : SyncOperation()
     data object LibrarySongs : SyncOperation()
     data object UploadedSongs : SyncOperation()
@@ -132,6 +143,7 @@ class SyncUtils @Inject constructor(
 
     @Volatile private var cachedLastSyncEpoch: Long = 0L
     private val lastCategorySyncAtMs = ConcurrentHashMap<String, Long>()
+    private val pendingMutationMutex = Mutex()
     private val playlistsBeingModified = ConcurrentHashMap<String, AtomicInteger>()
     private val playlistEditMutex = Mutex()
     private var lastPlaylistEditAtMs = 0L
@@ -175,7 +187,32 @@ class SyncUtils @Inject constructor(
             cachedLastSyncEpoch = maxOf(cachedLastSyncEpoch, loaded)
         }
 
+        registerConnectivityCallback()
         startProcessingQueue()
+    }
+
+    private fun registerConnectivityCallback() {
+        runCatching {
+            val connectivityManager =
+                context.getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager ?: return
+            val request = NetworkRequest.Builder()
+                .addCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
+                .build()
+            connectivityManager.registerNetworkCallback(
+                request,
+                object : ConnectivityManager.NetworkCallback() {
+                    override fun onAvailable(network: Network) {
+                        syncScope.launch {
+                            if (isAutoSyncEnabled() && database.pendingSyncDao.count() > 0) {
+                                enqueue(SyncOperation.FlushPending)
+                            }
+                        }
+                    }
+                },
+            )
+        }.onFailure { e ->
+            Timber.w(e, "Could not register connectivity callback in SyncUtils")
+        }
     }
 
     private fun startProcessingQueue() {
@@ -218,6 +255,7 @@ class SyncUtils @Inject constructor(
 
     private fun SyncOperation.coalescingKey(): String? = when (this) {
         SyncOperation.FullSync -> "full"
+        SyncOperation.FlushPending -> "flushPending"
         SyncOperation.LikedSongs -> "likedSongs"
         SyncOperation.LibrarySongs -> "librarySongs"
         SyncOperation.UploadedSongs -> "uploadedSongs"
@@ -262,6 +300,7 @@ class SyncUtils @Inject constructor(
     private suspend fun processOperation(operation: SyncOperation) {
         when (operation) {
             is SyncOperation.FullSync -> executeFullSync()
+            is SyncOperation.FlushPending -> prepareBeforeSync()
             is SyncOperation.LikedSongs -> executeSyncLikedSongs()
             is SyncOperation.LibrarySongs -> executeSyncLibrarySongs()
             is SyncOperation.UploadedSongs -> executeSyncUploadedSongs()
@@ -287,8 +326,15 @@ class SyncUtils @Inject constructor(
         }
     }
 
+    private suspend fun isIncognito(): Boolean =
+        try {
+            context.dataStore.data.map { it[IncognitoModeKey] ?: false }.first()
+        } catch (_: Exception) {
+            false
+        }
+
     private suspend fun isLoggedIn(): Boolean {
-        if (context.dataStore.data.map { it[IncognitoModeKey] ?: false }.first()) {
+        if (isIncognito()) {
             return false
         }
         return try {
@@ -302,13 +348,45 @@ class SyncUtils @Inject constructor(
         }
     }
 
-    private suspend fun isAutoSyncEnabled(): Boolean {
-        if (!isLoggedIn()) return false
-        return try {
+    private suspend fun isAutoSyncPrefEnabled(): Boolean =
+        try {
             context.dataStore.data.map { it[YtmSyncKey] ?: true }.first()
         } catch (e: Exception) {
             Timber.e(e, "Error checking auto-sync preference")
             false
+        }
+
+    private suspend fun isAutoSyncEnabled(): Boolean {
+        if (!isLoggedIn()) return false
+        return isAutoSyncPrefEnabled()
+    }
+
+    private fun recordPendingAndEnqueue(
+        entityType: String,
+        entityId: String,
+        targetState: Boolean,
+        extraParam: String? = null,
+        operation: SyncOperation,
+    ) {
+        syncScope.launch {
+            if (isIncognito()) return@launch
+            val loggedIn = isLoggedIn()
+            if (loggedIn && !isAutoSyncPrefEnabled()) return@launch
+
+            pendingMutationMutex.withLock {
+                database.pendingSyncDao.upsert(
+                    PendingSyncEntity(
+                        entityType = entityType,
+                        entityId = entityId,
+                        targetState = targetState,
+                        extraParam = extraParam,
+                    ),
+                )
+            }
+
+            if (loggedIn && context.isInternetConnected()) {
+                enqueue(operation)
+            }
         }
     }
 
@@ -403,37 +481,99 @@ class SyncUtils @Inject constructor(
         performFullSync()
     }
 
+    fun flushPendingSync() {
+        enqueue(SyncOperation.FlushPending)
+    }
+
+    suspend fun flushPendingSyncSuspend() {
+        if (!isLoggedIn()) return
+        syncExecutionMutex.withLock {
+            prepareBeforeSync()
+        }
+    }
+
     fun likeSong(s: SongEntity) {
-        enqueue(SyncOperation.LikeSong(s))
+        if (s.isLocal) return
+        recordPendingAndEnqueue(
+            entityType = PendingSyncType.SONG_LIKE,
+            entityId = s.id,
+            targetState = s.liked,
+            operation = SyncOperation.LikeSong(s),
+        )
     }
 
     fun setSongInLibrary(songId: String, addToLibrary: Boolean, feedbackToken: String? = null) {
-        enqueue(SyncOperation.SetSongInLibrary(songId, addToLibrary, feedbackToken))
+        recordPendingAndEnqueue(
+            entityType = PendingSyncType.SONG_LIBRARY,
+            entityId = songId,
+            targetState = addToLibrary,
+            extraParam = feedbackToken,
+            operation = SyncOperation.SetSongInLibrary(songId, addToLibrary, feedbackToken),
+        )
     }
 
     fun likeAlbum(album: AlbumEntity) {
-        enqueue(SyncOperation.LikeAlbum(album))
+        if (album.isLocal || album.playlistId.isNullOrBlank()) return
+        recordPendingAndEnqueue(
+            entityType = PendingSyncType.ALBUM_LIKE,
+            entityId = album.id,
+            targetState = album.bookmarkedAt != null,
+            extraParam = album.playlistId,
+            operation = SyncOperation.LikeAlbum(album),
+        )
     }
 
     fun subscribeArtist(artist: ArtistEntity) {
-        enqueue(SyncOperation.SubscribeArtist(artist))
+        if (artist.isLocal) return
+        recordPendingAndEnqueue(
+            entityType = PendingSyncType.ARTIST_SUBSCRIBE,
+            entityId = artist.id,
+            targetState = artist.bookmarkedAt != null,
+            extraParam = artist.channelId,
+            operation = SyncOperation.SubscribeArtist(artist),
+        )
     }
 
     fun likePlaylist(playlist: PlaylistEntity) {
-        enqueue(SyncOperation.LikePlaylist(playlist))
+        val browseId = playlist.browseId
+        if (playlist.isLocal || browseId.isNullOrBlank()) return
+        recordPendingAndEnqueue(
+            entityType = PendingSyncType.PLAYLIST_LIKE,
+            entityId = browseId,
+            targetState = playlist.bookmarkedAt != null,
+            extraParam = browseId,
+            operation = SyncOperation.LikePlaylist(playlist),
+        )
     }
 
     fun subscribeChannel(channelId: String, subscribe: Boolean) {
-        enqueue(SyncOperation.SubscribeChannel(channelId, subscribe))
+        if (channelId.isBlank()) return
+        recordPendingAndEnqueue(
+            entityType = PendingSyncType.CHANNEL_SUBSCRIBE,
+            entityId = channelId,
+            targetState = subscribe,
+            operation = SyncOperation.SubscribeChannel(channelId, subscribe),
+        )
     }
 
     fun savePodcast(podcastId: String, save: Boolean) {
         Timber.d("[PODCAST_TOGGLE] SyncUtils.savePodcast called: podcastId=$podcastId, save=$save")
-        enqueue(SyncOperation.SavePodcast(podcastId, save))
+        recordPendingAndEnqueue(
+            entityType = PendingSyncType.PODCAST_SAVE,
+            entityId = podcastId,
+            targetState = save,
+            operation = SyncOperation.SavePodcast(podcastId, save),
+        )
     }
 
     fun saveEpisode(episodeId: String, save: Boolean, setVideoId: String? = null) {
-        enqueue(SyncOperation.SaveEpisode(episodeId, save, setVideoId))
+        recordPendingAndEnqueue(
+            entityType = PendingSyncType.EPISODE_SAVE,
+            entityId = episodeId,
+            targetState = save,
+            extraParam = setVideoId,
+            operation = SyncOperation.SaveEpisode(episodeId, save, setVideoId),
+        )
     }
 
     fun syncLikedSongs() {
@@ -642,6 +782,265 @@ class SyncUtils @Inject constructor(
 
     // Private execution methods
 
+    private suspend fun resolveCurrentAccountId(): String? {
+        val prefs = context.dataStore.data.first()
+        val email = prefs[AccountEmailKey]?.trim()?.lowercase()?.takeIf { it.isNotBlank() }
+        if (email != null) return email
+
+        val handle = prefs[AccountChannelHandleKey]?.trim()?.lowercase()?.takeIf { it.isNotBlank() }
+        if (handle != null) return handle
+
+        val dataSyncId = prefs[DataSyncIdKey]?.trim()?.takeIf { it.isNotBlank() }
+        if (dataSyncId != null) return dataSyncId
+
+        val name = prefs[AccountNameKey]?.trim()?.takeIf { it.isNotBlank() }
+        if (name != null) return name
+
+        return YouTube.accountInfo().getOrNull()?.let { info ->
+            val resolved =
+                info.email?.trim()?.lowercase()?.takeIf { it.isNotBlank() }
+                    ?: info.channelHandle?.trim()?.lowercase()?.takeIf { it.isNotBlank() }
+                    ?: info.name.trim().takeIf { it.isNotBlank() }
+            if (resolved != null) {
+                context.safeDataStoreEdit { settings ->
+                    if (!info.email.isNullOrBlank()) settings[AccountEmailKey] = info.email!!
+                    if (!info.channelHandle.isNullOrBlank()) settings[AccountChannelHandleKey] = info.channelHandle!!
+                    if (info.name.isNotBlank()) settings[AccountNameKey] = info.name
+                }
+            }
+            resolved
+        }
+    }
+
+    internal suspend fun seedPreLoginLibraryToPending() {
+        val actions = mutableListOf<PendingSyncEntity>()
+
+        database.likedSongEntitiesByNameAsc().forEach { song ->
+            actions += PendingSyncEntity(
+                entityType = PendingSyncType.SONG_LIKE,
+                entityId = song.id,
+                targetState = true,
+            )
+        }
+
+        database.librarySongEntitiesByNameAsc()
+            .filter { !it.liked }
+            .forEach { song ->
+                actions += PendingSyncEntity(
+                    entityType = PendingSyncType.SONG_LIBRARY,
+                    entityId = song.id,
+                    targetState = true,
+                    extraParam = song.libraryAddToken,
+                )
+            }
+
+        database.likedAlbumEntitiesByNameAsc()
+            .filter { !it.playlistId.isNullOrBlank() }
+            .forEach { album ->
+                actions += PendingSyncEntity(
+                    entityType = PendingSyncType.ALBUM_LIKE,
+                    entityId = album.id,
+                    targetState = true,
+                    extraParam = album.playlistId,
+                )
+            }
+
+        database.bookmarkedArtistEntitiesByNameAsc().forEach { artist ->
+            actions += PendingSyncEntity(
+                entityType = PendingSyncType.ARTIST_SUBSCRIBE,
+                entityId = artist.id,
+                targetState = true,
+                extraParam = artist.channelId,
+            )
+        }
+
+        database.playlistEntitiesByNameAsc()
+            .filter { !it.isLocal && !it.browseId.isNullOrBlank() && it.bookmarkedAt != null }
+            .forEach { playlist ->
+                actions += PendingSyncEntity(
+                    entityType = PendingSyncType.PLAYLIST_LIKE,
+                    entityId = playlist.browseId!!,
+                    targetState = true,
+                    extraParam = playlist.browseId,
+                )
+            }
+
+        database.subscribedPodcasts().first().forEach { podcast ->
+            actions += PendingSyncEntity(
+                entityType = PendingSyncType.PODCAST_SAVE,
+                entityId = podcast.id,
+                targetState = true,
+            )
+        }
+
+        database.savedEpisodeEntitiesByCreateDateAsc().forEach { episode ->
+            actions += PendingSyncEntity(
+                entityType = PendingSyncType.EPISODE_SAVE,
+                entityId = episode.id,
+                targetState = true,
+            )
+        }
+
+        if (actions.isNotEmpty()) {
+            database.pendingSyncDao.insertIfAbsent(actions)
+            Timber.d("Seeded ${actions.size} pre-login items into pending sync queue")
+        }
+    }
+
+    internal suspend fun prepareBeforeSync() = withContext(Dispatchers.IO) {
+        if (!isAutoSyncEnabled() || !context.isInternetConnected()) return@withContext
+
+        val currentAccount = resolveCurrentAccountId()
+        val lastSyncedAccount = context.dataStore.get(LastSyncedAccountKey, "")
+
+        pendingMutationMutex.withLock {
+            when {
+                lastSyncedAccount.isBlank() -> {
+                    seedPreLoginLibraryToPending()
+                    if (!currentAccount.isNullOrBlank()) {
+                        context.safeDataStoreEdit { settings ->
+                            settings[LastSyncedAccountKey] = currentAccount
+                        }
+                    }
+                }
+                !currentAccount.isNullOrBlank() && lastSyncedAccount != currentAccount -> {
+                    // Switched Google accounts without clearing synced data: avoid pushing the
+                    // previous account's queued mutations into the new account.
+                    Timber.i("Account changed from $lastSyncedAccount to $currentAccount; skipping old account merge")
+                    database.pendingSyncDao.clearAll()
+                    context.safeDataStoreEdit { settings ->
+                        settings[LastSyncedAccountKey] = currentAccount
+                    }
+                }
+            }
+        }
+
+        flushPendingSyncActions()
+    }
+
+    private suspend fun flushPendingSyncActions() {
+        val pendingActions = database.pendingSyncDao.getAll()
+        if (pendingActions.isEmpty()) return
+
+        Timber.d("Flushing ${pendingActions.size} pending sync actions to YouTube Music")
+        for (action in pendingActions) {
+            if (!isAutoSyncEnabled() || !context.isInternetConnected()) break
+            val handled = executePendingAction(action)
+            if (handled) {
+                database.pendingSyncDao.deleteIfMatching(
+                    entityType = action.entityType,
+                    entityId = action.entityId,
+                    targetState = action.targetState,
+                )
+            }
+            delay(DB_OPERATION_DELAY_MS)
+        }
+    }
+
+    private suspend fun executePendingAction(action: PendingSyncEntity): Boolean =
+        when (action.entityType) {
+            PendingSyncType.SONG_LIKE -> {
+                if (database.songEntity(action.entityId)?.isLocal == true) {
+                    true
+                } else {
+                    withRetry {
+                        YouTube.likeVideo(action.entityId, action.targetState).getOrThrow()
+                    }.isSuccess
+                }
+            }
+            PendingSyncType.SONG_LIBRARY -> {
+                if (database.songEntity(action.entityId)?.isLocal == true) {
+                    true
+                } else {
+                    val token = action.extraParam
+                    val usedFeedback =
+                        if (!token.isNullOrBlank()) {
+                            withRetry {
+                                YouTube.feedback(listOf(token)).getOrThrow()
+                            }.getOrElse { false }
+                        } else {
+                            false
+                        }
+                    if (usedFeedback) {
+                        true
+                    } else {
+                        withRetry {
+                            YouTube.toggleSongLibrary(action.entityId, action.targetState).getOrThrow()
+                        }.isSuccess
+                    }
+                }
+            }
+            PendingSyncType.ALBUM_LIKE -> {
+                val dbAlbum = database.albumEntity(action.entityId)
+                if (dbAlbum?.isLocal == true) {
+                    true
+                } else {
+                    val playlistId = action.extraParam ?: dbAlbum?.playlistId
+                    if (playlistId.isNullOrBlank()) {
+                        true
+                    } else {
+                        withRetry {
+                            YouTube.likePlaylist(playlistId, action.targetState).getOrThrow()
+                        }.isSuccess
+                    }
+                }
+            }
+            PendingSyncType.ARTIST_SUBSCRIBE -> {
+                val dbArtist = database.artistEntity(action.entityId)
+                if (dbArtist?.isLocal == true) {
+                    true
+                } else {
+                    val targetChannelId = action.extraParam ?: dbArtist?.channelId ?: YouTube.getChannelId(action.entityId)
+                    if (targetChannelId.isEmpty()) {
+                        true
+                    } else {
+                        withRetry {
+                            YouTube.subscribeChannel(targetChannelId, action.targetState).getOrThrow()
+                        }.isSuccess
+                    }
+                }
+            }
+            PendingSyncType.CHANNEL_SUBSCRIBE -> {
+                withRetry {
+                    YouTube.subscribeChannel(action.entityId, action.targetState).getOrThrow()
+                }.onSuccess {
+                    PodcastRefreshTrigger.triggerRefresh()
+                }.isSuccess
+            }
+            PendingSyncType.PLAYLIST_LIKE -> {
+                val browseId = action.extraParam ?: action.entityId
+                if (browseId.isBlank()) {
+                    true
+                } else {
+                    withRetry {
+                        YouTube.likePlaylist(browseId, action.targetState).getOrThrow()
+                    }.isSuccess
+                }
+            }
+            PendingSyncType.PODCAST_SAVE -> {
+                withRetry {
+                    YouTube.savePodcast(action.entityId, action.targetState).getOrThrow()
+                }.isSuccess
+            }
+            PendingSyncType.EPISODE_SAVE -> {
+                if (action.targetState) {
+                    withRetry {
+                        YouTube.addEpisodeToSavedEpisodes(action.entityId).getOrThrow()
+                    }.isSuccess
+                } else {
+                    val setVideoId = action.extraParam ?: database.getSetVideoId(action.entityId)?.setVideoId
+                    if (setVideoId == null) {
+                        true
+                    } else {
+                        withRetry {
+                            YouTube.removeEpisodeFromSavedEpisodes(action.entityId, setVideoId).getOrThrow()
+                        }.isSuccess
+                    }
+                }
+            }
+            else -> true
+        }
+
     private suspend fun executeFullSync() = withContext(Dispatchers.IO) {
         if (!isLoggedIn()) {
             Timber.w("Skipping full sync - user not logged in")
@@ -651,32 +1050,34 @@ class SyncUtils @Inject constructor(
         updateState { copy(overallStatus = SyncStatus.Syncing, currentOperation = "Starting full sync") }
 
         try {
+            prepareBeforeSync()
+
             // Sync in sequence to avoid overwhelming the API and database
-            executeSyncLikedSongs()
+            executeSyncLikedSongs(skipPrepare = true)
             delay(DB_OPERATION_DELAY_MS)
 
-            executeSyncLibrarySongs()
+            executeSyncLibrarySongs(skipPrepare = true)
             delay(DB_OPERATION_DELAY_MS)
 
             executeSyncUploadedSongs()
             delay(DB_OPERATION_DELAY_MS)
 
-            executeSyncLikedAlbums()
+            executeSyncLikedAlbums(skipPrepare = true)
             delay(DB_OPERATION_DELAY_MS)
 
             executeSyncUploadedAlbums()
             delay(DB_OPERATION_DELAY_MS)
 
-            executeSyncArtistsSubscriptions()
+            executeSyncArtistsSubscriptions(skipPrepare = true)
             delay(DB_OPERATION_DELAY_MS)
 
-            executeSyncPodcastSubscriptions()
+            executeSyncPodcastSubscriptions(skipPrepare = true)
             delay(DB_OPERATION_DELAY_MS)
 
-            executeSyncEpisodesForLater()
+            executeSyncEpisodesForLater(skipPrepare = true)
             delay(DB_OPERATION_DELAY_MS)
 
-            executeSyncSavedPlaylists()
+            executeSyncSavedPlaylists(skipPrepare = true)
             delay(DB_OPERATION_DELAY_MS)
 
             val state = _syncState.value
@@ -710,6 +1111,8 @@ class SyncUtils @Inject constructor(
 
         withRetry {
             YouTube.likeVideo(s.id, s.liked).getOrThrow()
+        }.onSuccess {
+            database.pendingSyncDao.deleteIfMatching(PendingSyncType.SONG_LIKE, s.id, s.liked)
         }.onFailure { e ->
             Timber.e(e, "Failed to like song on YouTube: ${s.id}")
         }
@@ -734,12 +1137,17 @@ class SyncUtils @Inject constructor(
                 false
             }
 
-        if (!usedFeedback) {
-            withRetry {
-                YouTube.toggleSongLibrary(songId, addToLibrary).getOrThrow()
-            }.onFailure { e ->
-                Timber.e(e, "Failed to update library state on YouTube: $songId")
-            }
+        if (usedFeedback) {
+            database.pendingSyncDao.deleteIfMatching(PendingSyncType.SONG_LIBRARY, songId, addToLibrary)
+            return@withContext
+        }
+
+        withRetry {
+            YouTube.toggleSongLibrary(songId, addToLibrary).getOrThrow()
+        }.onSuccess {
+            database.pendingSyncDao.deleteIfMatching(PendingSyncType.SONG_LIBRARY, songId, addToLibrary)
+        }.onFailure { e ->
+            Timber.e(e, "Failed to update library state on YouTube: $songId")
         }
     }
 
@@ -750,8 +1158,11 @@ class SyncUtils @Inject constructor(
             return@withContext
         }
 
+        val liked = album.bookmarkedAt != null
         withRetry {
-            YouTube.likePlaylist(playlistId, album.bookmarkedAt != null).getOrThrow()
+            YouTube.likePlaylist(playlistId, liked).getOrThrow()
+        }.onSuccess {
+            database.pendingSyncDao.deleteIfMatching(PendingSyncType.ALBUM_LIKE, album.id, liked)
         }.onFailure { e ->
             Timber.e(e, "Failed to like album on YouTube: ${album.id}")
         }
@@ -766,8 +1177,11 @@ class SyncUtils @Inject constructor(
         val targetChannelId = artist.channelId ?: YouTube.getChannelId(artist.id)
         if (targetChannelId.isEmpty()) return@withContext
 
+        val subscribed = artist.bookmarkedAt != null
         withRetry {
-            YouTube.subscribeChannel(targetChannelId, artist.bookmarkedAt != null).getOrThrow()
+            YouTube.subscribeChannel(targetChannelId, subscribed).getOrThrow()
+        }.onSuccess {
+            database.pendingSyncDao.deleteIfMatching(PendingSyncType.ARTIST_SUBSCRIBE, artist.id, subscribed)
         }.onFailure { e ->
             Timber.e(e, "Failed to subscribe artist on YouTube: ${artist.id}")
         }
@@ -780,8 +1194,11 @@ class SyncUtils @Inject constructor(
             return@withContext
         }
 
+        val liked = playlist.bookmarkedAt != null
         withRetry {
-            YouTube.likePlaylist(browseId, playlist.bookmarkedAt != null).getOrThrow()
+            YouTube.likePlaylist(browseId, liked).getOrThrow()
+        }.onSuccess {
+            database.pendingSyncDao.deleteIfMatching(PendingSyncType.PLAYLIST_LIKE, browseId, liked)
         }.onFailure { e ->
             Timber.e(e, "Failed to like playlist on YouTube: ${playlist.id}")
         }
@@ -799,6 +1216,7 @@ class SyncUtils @Inject constructor(
             YouTube.subscribeChannel(channelId, subscribe).getOrThrow()
         }.onSuccess {
             Timber.d("[CHANNEL_TOGGLE] Successfully subscribed/unsubscribed channel: $channelId")
+            database.pendingSyncDao.deleteIfMatching(PendingSyncType.CHANNEL_SUBSCRIBE, channelId, subscribe)
             PodcastRefreshTrigger.triggerRefresh()
         }.onFailure { e ->
             Timber.e(e, "[CHANNEL_TOGGLE] Failed to subscribe/unsubscribe channel: $channelId")
@@ -817,6 +1235,7 @@ class SyncUtils @Inject constructor(
             YouTube.savePodcast(podcastId, save).getOrThrow()
         }.onSuccess {
             Timber.d("[PODCAST_TOGGLE] Successfully saved/unsaved podcast: $podcastId")
+            database.pendingSyncDao.deleteIfMatching(PendingSyncType.PODCAST_SAVE, podcastId, save)
         }.onFailure { e ->
             Timber.e(e, "[PODCAST_TOGGLE] Failed to save/unsave podcast: $podcastId")
         }
@@ -831,13 +1250,18 @@ class SyncUtils @Inject constructor(
         if (save) {
             withRetry {
                 YouTube.addEpisodeToSavedEpisodes(episodeId).getOrThrow()
+            }.onSuccess {
+                database.pendingSyncDao.deleteIfMatching(PendingSyncType.EPISODE_SAVE, episodeId, true)
             }.onFailure { e ->
                 Timber.e(e, "Failed to save episode: $episodeId")
             }
         } else {
-            if (setVideoId != null) {
+            val resolvedSetVideoId = setVideoId ?: database.getSetVideoId(episodeId)?.setVideoId
+            if (resolvedSetVideoId != null) {
                 withRetry {
-                    YouTube.removeEpisodeFromSavedEpisodes(episodeId, setVideoId).getOrThrow()
+                    YouTube.removeEpisodeFromSavedEpisodes(episodeId, resolvedSetVideoId).getOrThrow()
+                }.onSuccess {
+                    database.pendingSyncDao.deleteIfMatching(PendingSyncType.EPISODE_SAVE, episodeId, false)
                 }.onFailure { e ->
                     Timber.e(e, "Failed to remove episode: $episodeId")
                 }
@@ -845,14 +1269,15 @@ class SyncUtils @Inject constructor(
         }
     }
 
-    private fun shouldCleanupMissingLocalItems(remoteIds: Set<String>, localCount: Int): Boolean =
+    internal fun shouldCleanupMissingLocalItems(remoteIds: Set<String>, localCount: Int): Boolean =
         remoteIds.isNotEmpty() || localCount <= 1
 
-    private suspend fun executeSyncLikedSongs() = withContext(Dispatchers.IO) {
+    private suspend fun executeSyncLikedSongs(skipPrepare: Boolean = false) = withContext(Dispatchers.IO) {
         if (!isLoggedIn()) {
             Timber.w("Skipping syncLikedSongs - user not logged in")
             return@withContext
         }
+        if (!skipPrepare) prepareBeforeSync()
 
         updateState { copy(likedSongs = SyncStatus.Syncing, currentOperation = "Syncing liked songs") }
 
@@ -863,17 +1288,20 @@ class SyncUtils @Inject constructor(
                 val remoteSongs = page.songs
                 val remoteIds = remoteSongs.map { it.id }.toSet()
                 val localSongs = database.likedSongEntitiesByNameAsc()
+                val pendingById = database.pendingSyncDao.getByType(PendingSyncType.SONG_LIKE).associateBy { it.entityId }
 
-                // Remove likes from songs not in remote (guard against empty parse glitches wiping local likes)
+                // Remove likes from songs not in remote (guard against empty parse glitches and pending local likes)
                 if (shouldCleanupMissingLocalItems(remoteIds, localSongs.size)) {
-                    localSongs.filterNot { it.id in remoteIds }.forEach { song ->
-                        try {
-                            database.update(song.copy(liked = false, likedDate = null))
-                            delay(DB_OPERATION_DELAY_MS)
-                        } catch (e: Exception) {
-                            Timber.e(e, "Failed to update song: ${song.id}")
+                    localSongs
+                        .filterNot { it.id in remoteIds || pendingById[it.id]?.targetState == true }
+                        .forEach { song ->
+                            try {
+                                database.update(song.copy(liked = false, likedDate = null))
+                                delay(DB_OPERATION_DELAY_MS)
+                            } catch (e: Exception) {
+                                Timber.e(e, "Failed to update song: ${song.id}")
+                            }
                         }
-                    }
                 } else {
                     Timber.w("Skipping liked songs cleanup: remote list is empty while local has ${localSongs.size} items")
                 }
@@ -882,6 +1310,7 @@ class SyncUtils @Inject constructor(
                 val now = LocalDateTime.now()
                 remoteSongs.forEachIndexed { index, song ->
                     try {
+                        if (pendingById[song.id]?.targetState == false) return@forEachIndexed
                         val dbSong = database.songEntity(song.id)
                         val timestamp = now.minusSeconds(index.toLong())
                         val isVideoSong = song.isVideoSong
@@ -914,11 +1343,12 @@ class SyncUtils @Inject constructor(
         }
     }
 
-    private suspend fun executeSyncLibrarySongs() = withContext(Dispatchers.IO) {
+    private suspend fun executeSyncLibrarySongs(skipPrepare: Boolean = false) = withContext(Dispatchers.IO) {
         if (!isLoggedIn()) {
             Timber.w("Skipping syncLibrarySongs - user not logged in")
             return@withContext
         }
+        if (!skipPrepare) prepareBeforeSync()
 
         updateState { copy(librarySongs = SyncStatus.Syncing, currentOperation = "Syncing library songs") }
 
@@ -929,22 +1359,26 @@ class SyncUtils @Inject constructor(
                 val remoteSongs = page.items.filterIsInstance<SongItem>().reversed()
                 val remoteIds = remoteSongs.map { it.id }.toSet()
                 val localSongs = database.librarySongEntitiesByNameAsc()
+                val pendingById = database.pendingSyncDao.getByType(PendingSyncType.SONG_LIBRARY).associateBy { it.entityId }
 
                 if (shouldCleanupMissingLocalItems(remoteIds, localSongs.size)) {
-                    localSongs.filterNot { it.id in remoteIds }.forEach { song ->
-                        try {
-                            database.update(song.copy(inLibrary = null))
-                            delay(DB_OPERATION_DELAY_MS)
-                        } catch (e: Exception) {
-                            Timber.e(e, "Failed to update song: ${song.id}")
+                    localSongs
+                        .filterNot { it.id in remoteIds || pendingById[it.id]?.targetState == true }
+                        .forEach { song ->
+                            try {
+                                database.update(song.copy(inLibrary = null))
+                                delay(DB_OPERATION_DELAY_MS)
+                            } catch (e: Exception) {
+                                Timber.e(e, "Failed to update song: ${song.id}")
+                            }
                         }
-                    }
                 } else {
                     Timber.w("Skipping library songs cleanup: remote list is empty while local has ${localSongs.size} items")
                 }
 
                 remoteSongs.forEach { song ->
                     try {
+                        if (pendingById[song.id]?.targetState == false) return@forEach
                         val dbSong = database.songEntity(song.id)
                         database.withTransaction {
                             if (dbSong == null) {
@@ -1034,11 +1468,12 @@ class SyncUtils @Inject constructor(
         }
     }
 
-    private suspend fun executeSyncLikedAlbums() = withContext(Dispatchers.IO) {
+    private suspend fun executeSyncLikedAlbums(skipPrepare: Boolean = false) = withContext(Dispatchers.IO) {
         if (!isLoggedIn()) {
             Timber.w("Skipping syncLikedAlbums - user not logged in")
             return@withContext
         }
+        if (!skipPrepare) prepareBeforeSync()
 
         updateState { copy(likedAlbums = SyncStatus.Syncing, currentOperation = "Syncing liked albums") }
 
@@ -1049,22 +1484,26 @@ class SyncUtils @Inject constructor(
                 val remoteAlbums = page.items.filterIsInstance<AlbumItem>().reversed()
                 val remoteIds = remoteAlbums.map { it.id }.toSet()
                 val localAlbums = database.likedAlbumEntitiesByNameAsc()
+                val pendingById = database.pendingSyncDao.getByType(PendingSyncType.ALBUM_LIKE).associateBy { it.entityId }
 
                 if (shouldCleanupMissingLocalItems(remoteIds, localAlbums.size)) {
-                    localAlbums.filterNot { it.id in remoteIds }.forEach { album ->
-                        try {
-                            database.update(album.copy(bookmarkedAt = null))
-                            delay(DB_OPERATION_DELAY_MS)
-                        } catch (e: Exception) {
-                            Timber.e(e, "Failed to update album: ${album.id}")
+                    localAlbums
+                        .filterNot { it.id in remoteIds || pendingById[it.id]?.targetState == true }
+                        .forEach { album ->
+                            try {
+                                database.update(album.copy(bookmarkedAt = null))
+                                delay(DB_OPERATION_DELAY_MS)
+                            } catch (e: Exception) {
+                                Timber.e(e, "Failed to update album: ${album.id}")
+                            }
                         }
-                    }
                 } else {
                     Timber.w("Skipping liked albums cleanup: remote list is empty while local has ${localAlbums.size} items")
                 }
 
                 remoteAlbums.forEach { album ->
                     try {
+                        if (pendingById[album.id]?.targetState == false) return@forEach
                         val dbAlbum = database.albumEntity(album.id)
                         if (dbAlbum == null) {
                             YouTube.album(album.browseId).onSuccess { albumPage ->
@@ -1153,11 +1592,12 @@ class SyncUtils @Inject constructor(
         }
     }
 
-    private suspend fun executeSyncArtistsSubscriptions() = withContext(Dispatchers.IO) {
+    private suspend fun executeSyncArtistsSubscriptions(skipPrepare: Boolean = false) = withContext(Dispatchers.IO) {
         if (!isLoggedIn()) {
             Timber.w("Skipping syncArtistsSubscriptions - user not logged in")
             return@withContext
         }
+        if (!skipPrepare) prepareBeforeSync()
 
         updateState { copy(artists = SyncStatus.Syncing, currentOperation = "Syncing artist subscriptions") }
 
@@ -1168,24 +1608,39 @@ class SyncUtils @Inject constructor(
                 val remoteArtists = page.items.filterIsInstance<ArtistItem>()
                 val remoteIds = remoteArtists.map { it.id }.toSet()
                 val localArtists = database.bookmarkedArtistEntitiesByNameAsc()
+                val pendingArtists = database.pendingSyncDao.getByType(PendingSyncType.ARTIST_SUBSCRIBE).associateBy { it.entityId }
+                val pendingChannels = database.pendingSyncDao.getByType(PendingSyncType.CHANNEL_SUBSCRIBE).associateBy { it.entityId }
 
                 if (shouldCleanupMissingLocalItems(remoteIds, localArtists.size)) {
-                    localArtists.filterNot { it.id in remoteIds }.forEach { artist ->
-                        try {
-                            database.update(artist.copy(bookmarkedAt = null))
-                            delay(DB_OPERATION_DELAY_MS)
-                        } catch (e: Exception) {
-                            Timber.e(e, "Failed to update artist: ${artist.id}")
+                    localArtists
+                        .filterNot { artist ->
+                            artist.id in remoteIds ||
+                                pendingArtists[artist.id]?.targetState == true ||
+                                pendingChannels[artist.id]?.targetState == true ||
+                                (artist.channelId != null && pendingChannels[artist.channelId]?.targetState == true)
                         }
-                    }
+                        .forEach { artist ->
+                            try {
+                                database.update(artist.copy(bookmarkedAt = null))
+                                delay(DB_OPERATION_DELAY_MS)
+                            } catch (e: Exception) {
+                                Timber.e(e, "Failed to update artist: ${artist.id}")
+                            }
+                        }
                 } else {
                     Timber.w("Skipping artist subscriptions cleanup: remote list is empty while local has ${localArtists.size} items")
                 }
 
                 remoteArtists.forEach { artist ->
                     try {
-                        val dbArtist = database.artistEntity(artist.id)
                         val channelId = artist.channelId ?: artist.id.takeIf { it.startsWith("UC") }
+                        val pendingRemove =
+                            pendingArtists[artist.id]?.targetState == false ||
+                                pendingChannels[artist.id]?.targetState == false ||
+                                (channelId != null && pendingChannels[channelId]?.targetState == false)
+                        if (pendingRemove) return@forEach
+
+                        val dbArtist = database.artistEntity(artist.id)
 
                         database.withTransaction {
                             if (dbArtist == null) {
@@ -1234,14 +1689,16 @@ class SyncUtils @Inject constructor(
         }
     }
 
-    private suspend fun executeSyncPodcastSubscriptions() = withContext(Dispatchers.IO) {
+    private suspend fun executeSyncPodcastSubscriptions(skipPrepare: Boolean = false) = withContext(Dispatchers.IO) {
         Timber.d("[PODCAST_SYNC] executeSyncPodcastSubscriptions() started")
         if (!isLoggedIn()) {
             Timber.w("[PODCAST_SYNC] Skipping syncPodcastSubscriptions - user not logged in")
             return@withContext
         }
+        if (!skipPrepare) prepareBeforeSync()
         Timber.d("[PODCAST_SYNC] User is logged in, proceeding with sync")
 
+        val pendingPodcasts = database.pendingSyncDao.getByType(PendingSyncType.PODCAST_SAVE).associateBy { it.entityId }
         updateState { copy(currentOperation = "Syncing podcast subscriptions") }
         val allRemoteIds = mutableSetOf<String>()
         var fetchedSavedShows = false
@@ -1265,6 +1722,7 @@ class SyncUtils @Inject constructor(
                 // Add/update podcasts from remote
                 remotePodcasts.forEach { podcast ->
                     try {
+                        if (pendingPodcasts[podcast.id]?.targetState == false) return@forEach
                         val dbPodcast = database.podcast(podcast.id).firstOrNull()
                         Timber.d("[PODCAST_SYNC] Processing remote podcast ${podcast.id}: exists in db=${dbPodcast != null}, isSubscribed=${dbPodcast?.bookmarkedAt != null}")
 
@@ -1329,6 +1787,7 @@ class SyncUtils @Inject constructor(
                 // Add/update podcasts from remote channels
                 remotePodcasts.forEach { podcast ->
                     try {
+                        if (pendingPodcasts[podcast.id]?.targetState == false) return@forEach
                         val dbPodcast = database.podcast(podcast.id).firstOrNull()
                         Timber.d("[PODCAST_SYNC] Processing subscribed channel ${podcast.id}: exists in db=${dbPodcast != null}")
 
@@ -1381,7 +1840,9 @@ class SyncUtils @Inject constructor(
         try {
             if (fetchedSavedShows && fetchedSubscribedChannels) {
                 val localPodcasts = database.subscribedPodcasts().first()
-                val localOnlyPodcasts = localPodcasts.filterNot { it.id in allRemoteIds }
+                val localOnlyPodcasts = localPodcasts.filterNot {
+                    it.id in allRemoteIds || pendingPodcasts[it.id]?.targetState == true
+                }
                 Timber.d("[PODCAST_SYNC] Cleanup: removing ${localOnlyPodcasts.size} podcasts not on YTM")
 
                 localOnlyPodcasts.forEach { podcast ->
@@ -1401,14 +1862,16 @@ class SyncUtils @Inject constructor(
         }
     }
 
-    private suspend fun executeSyncEpisodesForLater() = withContext(Dispatchers.IO) {
+    private suspend fun executeSyncEpisodesForLater(skipPrepare: Boolean = false) = withContext(Dispatchers.IO) {
         Timber.d("[EPISODES_SYNC] executeSyncEpisodesForLater() started")
         if (!isLoggedIn()) {
             Timber.w("[EPISODES_SYNC] Skipping syncEpisodesForLater - user not logged in")
             return@withContext
         }
+        if (!skipPrepare) prepareBeforeSync()
         Timber.d("[EPISODES_SYNC] User is logged in, proceeding with sync")
 
+        val pendingEpisodes = database.pendingSyncDao.getByType(PendingSyncType.EPISODE_SAVE).associateBy { it.entityId }
         updateState { copy(currentOperation = "Syncing episodes for later") }
 
         withRetry {
@@ -1427,6 +1890,7 @@ class SyncUtils @Inject constructor(
                 // Sync remote episodes to local database
                 remoteEpisodes.forEach { episode ->
                     try {
+                        if (pendingEpisodes[episode.id]?.targetState == false) return@forEach
                         val dbSong = database.songEntity(episode.id)
                         Timber.d("[EPISODES_SYNC] Processing remote episode ${episode.id}: exists in db=${dbSong != null}")
 
@@ -1485,7 +1949,9 @@ class SyncUtils @Inject constructor(
 
                 // Cleanup: Remove local episodes that are no longer in Episodes for Later
                 if (shouldCleanupMissingLocalItems(remoteIds, localSavedEpisodes.size)) {
-                    val localToRemove = localSavedEpisodes.filterNot { it.id in remoteIds }
+                    val localToRemove = localSavedEpisodes.filterNot {
+                        it.id in remoteIds || pendingEpisodes[it.id]?.targetState == true
+                    }
                     Timber.d("[EPISODES_SYNC] Cleanup: removing ${localToRemove.size} episodes not in VLSE")
                     localToRemove.forEach { song ->
                         try {
@@ -1508,11 +1974,12 @@ class SyncUtils @Inject constructor(
         }
     }
 
-    private suspend fun executeSyncSavedPlaylists() = withContext(Dispatchers.IO) {
+    private suspend fun executeSyncSavedPlaylists(skipPrepare: Boolean = false) = withContext(Dispatchers.IO) {
         if (!isLoggedIn()) {
             Timber.w("Skipping syncSavedPlaylists - user not logged in")
             return@withContext
         }
+        if (!skipPrepare) prepareBeforeSync()
 
         updateState { copy(playlists = SyncStatus.Syncing, currentOperation = "Syncing saved playlists") }
 
@@ -1525,6 +1992,7 @@ class SyncUtils @Inject constructor(
                     .reversed()
                     .distinctBy { it.id }
                 val remoteIds = remotePlaylists.map { it.id }.toSet()
+                val pendingById = database.pendingSyncDao.getByType(PendingSyncType.PLAYLIST_LIKE).associateBy { it.entityId }
 
                 executeCleanupDuplicatePlaylists()
 
@@ -1532,7 +2000,7 @@ class SyncUtils @Inject constructor(
                 val bookmarkedSynced = localPlaylists.filter { it.browseId != null && it.bookmarkedAt != null }
                 if (shouldCleanupMissingLocalItems(remoteIds, bookmarkedSynced.size)) {
                     bookmarkedSynced
-                        .filterNot { it.browseId in remoteIds }
+                        .filterNot { it.browseId in remoteIds || pendingById[it.browseId]?.targetState == true }
                         .forEach { playlist ->
                             try {
                                 database.update(playlist.copy(bookmarkedAt = null))
@@ -1547,6 +2015,7 @@ class SyncUtils @Inject constructor(
 
                 for (playlist in remotePlaylists) {
                     try {
+                        if (pendingById[playlist.id]?.targetState == false) continue
                         var playlistEntity = localPlaylists.find { it.browseId == playlist.id }
 
                         if (playlistEntity == null) {
@@ -1746,17 +2215,37 @@ class SyncUtils @Inject constructor(
             val subscribedPodcasts = database.subscribedPodcasts().first()
             val savedEpisodes = database.savedEpisodeEntitiesByCreateDateAsc()
 
+            // Merge per-entity mutations before updating so overlapping queries (e.g. a song that is
+            // both liked and in library) do not overwrite earlier cleared fields from stale snapshots.
+            val songsToUpdate = linkedMapOf<String, SongEntity>()
+            likedSongs.forEach { song ->
+                songsToUpdate[song.id] = (songsToUpdate[song.id] ?: song).copy(liked = false, likedDate = null)
+            }
+            librarySongs.forEach { song ->
+                songsToUpdate[song.id] = (songsToUpdate[song.id] ?: song).copy(inLibrary = null)
+            }
+            uploadedSongs.forEach { song ->
+                songsToUpdate[song.id] = (songsToUpdate[song.id] ?: song).copy(isUploaded = false, uploadEntityId = null)
+            }
+            savedEpisodes.forEach { song ->
+                songsToUpdate[song.id] = (songsToUpdate[song.id] ?: song).copy(inLibrary = null)
+            }
+
+            val albumsToUpdate = linkedMapOf<String, AlbumEntity>()
+            likedAlbums.forEach { album ->
+                albumsToUpdate[album.id] = (albumsToUpdate[album.id] ?: album).copy(bookmarkedAt = null)
+            }
+            uploadedAlbums.forEach { album ->
+                albumsToUpdate[album.id] = (albumsToUpdate[album.id] ?: album).copy(isUploaded = false)
+            }
+
             database.withTransaction {
-                likedSongs.forEach { song ->
-                    database.update(song.copy(liked = false, likedDate = null))
+                songsToUpdate.values.forEach { song ->
+                    database.update(song)
                 }
 
-                librarySongs.forEach { song ->
-                    database.update(song.copy(inLibrary = null))
-                }
-
-                likedAlbums.forEach { album ->
-                    database.update(album.copy(bookmarkedAt = null))
+                albumsToUpdate.values.forEach { album ->
+                    database.update(album)
                 }
 
                 subscribedArtists.forEach { artist ->
@@ -1770,21 +2259,11 @@ class SyncUtils @Inject constructor(
                     }
                 }
 
-                uploadedSongs.forEach { song ->
-                    database.update(song.copy(isUploaded = false, uploadEntityId = null))
-                }
-
-                uploadedAlbums.forEach { album ->
-                    database.update(album.copy(isUploaded = false))
-                }
-
                 subscribedPodcasts.forEach { podcast ->
                     database.update(podcast.copy(bookmarkedAt = null))
                 }
 
-                savedEpisodes.forEach { song ->
-                    database.update(song.copy(inLibrary = null))
-                }
+                database.pendingSyncDao.clearAll()
             }
 
             lastCategorySyncAtMs.clear()

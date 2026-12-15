@@ -22,6 +22,7 @@ import androidx.room.migration.AutoMigrationSpec
 import androidx.room.migration.Migration
 import androidx.sqlite.db.SupportSQLiteDatabase
 import androidx.sqlite.db.SupportSQLiteOpenHelper
+import com.pokerlanka.mixora.db.daos.PendingSyncDao
 import com.pokerlanka.mixora.db.daos.SpeedDialDao
 import com.pokerlanka.mixora.db.entities.AlbumArtistMap
 import com.pokerlanka.mixora.db.entities.AlbumEntity
@@ -29,6 +30,7 @@ import com.pokerlanka.mixora.db.entities.ArtistEntity
 import com.pokerlanka.mixora.db.entities.Event
 import com.pokerlanka.mixora.db.entities.FormatEntity
 import com.pokerlanka.mixora.db.entities.LyricsEntity
+import com.pokerlanka.mixora.db.entities.PendingSyncEntity
 import com.pokerlanka.mixora.db.entities.PlayCountEntity
 import com.pokerlanka.mixora.db.entities.PlaylistEntity
 import com.pokerlanka.mixora.db.entities.PlaylistSongMap
@@ -60,6 +62,9 @@ class MusicDatabase(
 ) : DatabaseDao by delegate.dao {
     val speedDialDao: SpeedDialDao
         get() = delegate.speedDialDao
+
+    val pendingSyncDao: PendingSyncDao
+        get() = delegate.pendingSyncDao
 
     val openHelper: SupportSQLiteOpenHelper
         get() = delegate.openHelper
@@ -115,13 +120,14 @@ class MusicDatabase(
         SpeedDialItem::class,
         PodcastEntity::class,
         RomanizedLyricsEntity::class,
+        PendingSyncEntity::class,
     ],
     views = [
         SortedSongArtistMap::class,
         SortedSongAlbumMap::class,
         PlaylistSongMapPreview::class,
     ],
-    version = 40,
+    version = 41,
     exportSchema = true,
     autoMigrations = [
         AutoMigration(from = 2, to = 3),
@@ -161,12 +167,14 @@ class MusicDatabase(
         AutoMigration(from = 36, to = 37),
         AutoMigration(from = 37, to = 38, spec = Migration37To38::class),
         AutoMigration(from = 39, to = 40),
+        AutoMigration(from = 40, to = 41),
     ],
 )
 @TypeConverters(Converters::class)
 abstract class InternalDatabase : RoomDatabase() {
     abstract val dao: DatabaseDao
     abstract val speedDialDao: SpeedDialDao
+    abstract val pendingSyncDao: PendingSyncDao
 
     companion object {
         const val DB_NAME = "song.db"
