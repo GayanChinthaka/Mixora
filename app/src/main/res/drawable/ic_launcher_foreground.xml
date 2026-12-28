@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!--
-    Mixora mark: rounded play triangle with three inner bars.
+    Mixora mark: play arrow with speed lines inside a circular ring.
 
     Adaptive-icon foreground. The 432x432 viewport maps to the 108dp canvas, so
     the mark is kept inside the 66dp safe circle (radius 132 in viewport units);
