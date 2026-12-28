@@ -41,7 +41,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
-import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.LocalFocusManager
@@ -94,15 +93,22 @@ fun SearchScreen(
     val lifecycleOwner = androidx.lifecycle.compose.LocalLifecycleOwner.current
     val lazyListState = rememberLazyListState()
     var isHandlingScrollToTop by remember { mutableStateOf(false) }
-    var isSearchFieldFocused by remember { mutableStateOf(false) }
 
     val scrollToTopCount by savedStateHandle.getStateFlow("scrollToTopCount", 0).collectAsStateWithLifecycle(initialValue = 0)
 
     var lastHandledCount by rememberSaveable { mutableIntStateOf(0) }
 
-    // The tab opens on the discovery page rather than the keyboard, so nothing grabs
-    // focus on entry. Re-tapping the Search tab (scrollToTopCount) still focuses the
-    // field, which is how the user gets to typing.
+    LaunchedEffect(Unit) {
+        if (!isPlayerExpanded) {
+            kotlinx.coroutines.delay(100)
+            try {
+                focusRequester.requestFocus()
+                keyboardController?.show()
+            } catch (e: Exception) {
+            }
+        }
+    }
+
     LaunchedEffect(scrollToTopCount) {
         if (scrollToTopCount > lastHandledCount) {
             lastHandledCount = scrollToTopCount
@@ -208,10 +214,7 @@ fun SearchScreen(
                             modifier =
                                 Modifier
                                     .weight(1f)
-                                    .focusRequester(focusRequester)
-                                    .onFocusChanged { focusState ->
-                                        isSearchFieldFocused = focusState.isFocused
-                                    },
+                                    .focusRequester(focusRequester),
                             textStyle =
                                 TextStyle(
                                     color = MaterialTheme.colorScheme.onSurface,
@@ -317,19 +320,13 @@ fun SearchScreen(
                 }
 
                 SearchSource.ONLINE -> {
-                    // Discovery is the resting state; focusing the field brings back the
-                    // search-history list, and typing hands over to live suggestions.
-                    if (query.text.isEmpty() && !isSearchFieldFocused) {
-                        SearchDiscoveryContent(pureBlack = pureBlack)
-                    } else {
-                        OnlineSearchScreen(
-                            query = query.text,
-                            onQueryChange = { query = it },
-                            onSearch = onSearchFromSuggestion,
-                            onDismiss = { /* Don't dismiss when searching from suggestions */ },
-                            pureBlack = pureBlack,
-                        )
-                    }
+                    OnlineSearchScreen(
+                        query = query.text,
+                        onQueryChange = { query = it },
+                        onSearch = onSearchFromSuggestion,
+                        onDismiss = { /* Don't dismiss when searching from suggestions */ },
+                        pureBlack = pureBlack,
+                    )
                 }
             }
 
