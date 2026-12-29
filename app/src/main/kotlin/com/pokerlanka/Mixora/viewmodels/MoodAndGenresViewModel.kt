@@ -8,8 +8,7 @@ package com.pokerlanka.mixora.viewmodels
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
-import com.pokerlanka.innertube.YouTube
-import com.pokerlanka.innertube.pages.MoodAndGenres
+import com.pokerlanka.mixora.utils.MoodAndGenresCache
 import com.pokerlanka.mixora.utils.reportException
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -19,13 +18,15 @@ import javax.inject.Inject
 @HiltViewModel
 class MoodAndGenresViewModel
 @Inject
-constructor() : ViewModel() {
-    val moodAndGenres = MutableStateFlow<List<MoodAndGenres>?>(null)
+constructor(
+    cache: MoodAndGenresCache,
+) : ViewModel() {
+    val moodAndGenres = MutableStateFlow(cache.current)
 
     init {
         viewModelScope.launch {
-            YouTube
-                .moodAndGenres()
+            cache
+                .load()
                 .onSuccess {
                     moodAndGenres.value = it
                 }.onFailure {

@@ -37,6 +37,7 @@ import com.pokerlanka.mixora.R
 fun PlaybackError(
     error: PlaybackException,
     retry: () -> Unit,
+    isRadio: Boolean = false,
 ) {
     // Build detailed error info for debugging
     val rawErrorMessage = error.cause?.cause?.message 
@@ -61,7 +62,9 @@ fun PlaybackError(
                     rawErrorMessage.contains("canceled", ignoreCase = true) ||
                     rawErrorMessage.contains("cancellat", ignoreCase = true))
     
-    val errorMessage = if (isAgeRestricted) {
+    val errorMessage = if (isRadio) {
+        stringResource(R.string.station_not_answering)
+    } else if (isAgeRestricted) {
         "This app does not support playing age-restricted songs. We are working on fixing this issue."
     } else if (isJobCancelled) {
         stringResource(R.string.error_job_cancelled)

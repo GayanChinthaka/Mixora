@@ -13,6 +13,8 @@ import androidx.media3.common.MediaMetadata.MEDIA_TYPE_MUSIC
 import com.pokerlanka.innertube.models.SongItem
 import com.pokerlanka.mixora.db.entities.Song
 import com.pokerlanka.mixora.models.MediaMetadata
+import com.pokerlanka.mixora.models.isRadioId
+import com.pokerlanka.mixora.models.radioStreamUrl
 import com.pokerlanka.mixora.models.toMediaMetadata
 import com.pokerlanka.mixora.ui.utils.PLAYER_ARTWORK_SIZE
 import com.pokerlanka.mixora.ui.utils.resize
@@ -70,8 +72,8 @@ fun SongItem.toMediaItem() = MediaItem.Builder()
 
 fun MediaMetadata.toMediaItem() = MediaItem.Builder()
     .setMediaId(id)
-    .setUri(id)
-    .setCustomCacheKey(id)
+    .setUri(id.radioStreamUrl ?: id)
+    .setCustomCacheKey(id.takeUnless { it.isRadioId })
     .setTag(this)
     .setMediaMetadata(
         androidx.media3.common.MediaMetadata.Builder()

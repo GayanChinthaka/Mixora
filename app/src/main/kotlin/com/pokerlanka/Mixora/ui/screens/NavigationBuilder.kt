@@ -72,6 +72,10 @@ fun NavGraphBuilder.navigationBuilder(
         HomeScreen(snackbarHostState = snackbarHostState)
     }
 
+    page(Screens.Explore.route) {
+        ExploreScreen()
+    }
+
     page(Screens.Search.route) { backStackEntry ->
         SearchScreen(
             savedStateHandle = backStackEntry.savedStateHandle
@@ -104,6 +108,10 @@ fun NavGraphBuilder.navigationBuilder(
 
     page("charts_screen") {
         ChartsScreen(navController)
+    }
+
+    page("radio") {
+        RadioScreen(navController)
     }
 
     page(

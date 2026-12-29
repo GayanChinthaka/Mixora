@@ -74,7 +74,10 @@ import com.pokerlanka.mixora.constants.PlayerBackgroundStyleKey
 import com.pokerlanka.mixora.constants.PlayerHorizontalPadding
 import com.pokerlanka.mixora.constants.SwipeThumbnailKey
 import com.pokerlanka.mixora.constants.ThumbnailCornerRadius
+import com.pokerlanka.mixora.models.isRadio
+import com.pokerlanka.mixora.models.isRadioId
 import com.pokerlanka.mixora.ui.component.CastButton
+import com.pokerlanka.mixora.ui.component.StationArtwork
 import com.pokerlanka.mixora.utils.makeTimeString
 import com.pokerlanka.mixora.utils.rememberEnumPreference
 import com.pokerlanka.mixora.utils.rememberPreference
@@ -234,6 +237,7 @@ fun Thumbnail(
             error?.let { playbackError ->
                 PlaybackError(
                     error = playbackError,
+                    isRadio = mediaMetadata?.isRadio == true,
                     retry = playerConnection.player::prepare,
                 )
             }
@@ -494,6 +498,8 @@ private fun ThumbnailItem(
     }
 
     fun performSeek(forward: Boolean) {
+        // Live sound has nothing to go back or forward to.
+        if (playerConnection.mediaMetadata.value?.isRadio == true) return
         val castHandler = playerConnection.service.castConnectionHandler
         val isCasting = castHandler?.isCasting?.value == true
         val currentPosition =
@@ -584,10 +590,17 @@ private fun ThumbnailItem(
                 item.mediaMetadata.artworkUri?.toString()
             }
 
-            ThumbnailImage(
-                artworkUri = artworkUriToUse,
-                cropArtwork = cropArtwork
-            )
+            if (item.mediaId.isRadioId) {
+                StationArtwork(
+                    iconUrl = artworkUriToUse,
+                    modifier = Modifier.fillMaxSize(),
+                )
+            } else {
+                ThumbnailImage(
+                    artworkUri = artworkUriToUse,
+                    cropArtwork = cropArtwork
+                )
+            }
 
             // Center play/pause circular fade-out ripple with icon
             CenterTapRipple(

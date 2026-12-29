@@ -97,8 +97,10 @@ import com.pokerlanka.mixora.constants.SwipeThumbnailKey
 import com.pokerlanka.mixora.constants.ThumbnailCornerRadius
 import com.pokerlanka.mixora.db.entities.ArtistEntity
 import com.pokerlanka.mixora.models.MediaMetadata
+import com.pokerlanka.mixora.models.isRadio
 import com.pokerlanka.mixora.playback.CastConnectionHandler
 import com.pokerlanka.mixora.playback.PlayerConnection
+import com.pokerlanka.mixora.ui.component.StationArtwork
 import com.pokerlanka.mixora.ui.screens.settings.DarkMode
 import com.pokerlanka.mixora.ui.utils.resize
 import com.pokerlanka.mixora.utils.joinToArtistString
@@ -451,7 +453,13 @@ private fun NewMiniPlayerArtwork(
                     .clip(CircleShape)
                     .border(1.dp, outlineColor.copy(alpha = 0.3f), CircleShape),
         ) {
-            mediaMetadata?.let { metadata ->
+            if (mediaMetadata?.isRadio == true) {
+                StationArtwork(
+                    iconUrl = mediaMetadata.thumbnailUrl,
+                    modifier = Modifier.fillMaxSize(),
+                )
+            }
+            mediaMetadata?.takeUnless { it.isRadio }?.let { metadata ->
                 val thumbnailUrl =
                     remember(metadata.thumbnailUrl) {
                         metadata.thumbnailUrl?.resize(120, 120)

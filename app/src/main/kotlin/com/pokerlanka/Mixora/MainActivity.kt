@@ -585,6 +585,7 @@ class MainActivity : ComponentActivity() {
                     remember {
                         listOf(
                             Screens.Home.route,
+                            Screens.Explore.route,
                             Screens.Library.route,
                             "settings",
                         )
@@ -827,13 +828,14 @@ class MainActivity : ComponentActivity() {
                     remember(navBackStackEntry) {
                         when (navBackStackEntry?.destination?.route) {
                             Screens.Home.route -> R.string.app_name
+                            Screens.Explore.route -> R.string.explore
                             Screens.Search.route -> R.string.search
                             Screens.Library.route -> R.string.filter_library
                             else -> null
                         }
                     }
 
-                val homeScrolled = remember { mutableStateOf(false) }
+                val pageScrolled = remember { mutableStateOf(false) }
 
                 CompositionLocalProvider(
                     LocalDatabase provides database,
@@ -845,7 +847,7 @@ class MainActivity : ComponentActivity() {
                     LocalShimmerTheme provides ShimmerTheme,
                     LocalSyncUtils provides syncUtils,
                     LocalPlayerBottomSheetState provides playerBottomSheetState,
-                    LocalHomeScrolled provides homeScrolled,
+                    LocalPageScrolled provides pageScrolled,
                 ) {
                     Scaffold(
                         snackbarHost = { SnackbarHost(snackbarHostState) },
@@ -858,12 +860,13 @@ class MainActivity : ComponentActivity() {
                                 Row {
                                     val isIncognito by rememberPreference(IncognitoModeKey, defaultValue = false)
                                     val isHomeScreen = navBackStackEntry?.destination?.route == Screens.Home.route
+                                    val isExploreScreen = navBackStackEntry?.destination?.route == Screens.Explore.route
                                     val topBarColor =
                                         when {
-                                            // Home lights its own background, which shows through until the page scrolls.
-                                            isHomeScreen ->
+                                            // These light their own background, which shows through until the page scrolls.
+                                            isHomeScreen || isExploreScreen ->
                                                 MaterialTheme.colorScheme.surface.copy(
-                                                    alpha = if (homeScrolled.value) 0.96f else 0f,
+                                                    alpha = if (pageScrolled.value) 0.96f else 0f,
                                                 )
                                             pureBlack -> Color.Black
                                             else -> MaterialTheme.colorScheme.surfaceContainer
@@ -1426,5 +1429,5 @@ val LocalSyncUtils = staticCompositionLocalOf<SyncUtils> { error("No SyncUtils p
 val LocalIsPlayerExpanded = compositionLocalOf { false }
 val LocalPlayerBottomSheetState = staticCompositionLocalOf<BottomSheetState?> { null }
 
-/** Set by the Home screen: true once its content has moved under the top bar. */
-val LocalHomeScrolled = staticCompositionLocalOf<MutableState<Boolean>> { error("No LocalHomeScrolled provided") }
+/** Set by Home and Explore: true once their content has moved under the top bar. */
+val LocalPageScrolled = staticCompositionLocalOf<MutableState<Boolean>> { error("No LocalPageScrolled provided") }

@@ -3,6 +3,23 @@
     <string name="local_history">Local</string>
     <string name="remote_history">Remote</string>
 
+    <string name="explore">Explore</string>
+    <string name="new_releases">New releases</string>
+    <string name="live">LIVE</string>
+    <string name="station_name">Station name</string>
+    <string name="my_stations">My stations</string>
+    <string name="near_you">Near you</string>
+    <string name="world">World</string>
+    <string name="genre">Genre</string>
+    <string name="language">Language</string>
+    <string name="country">Country</string>
+    <string name="any">Any</string>
+    <string name="keep_station">Keep this station</string>
+    <string name="remove_station">Remove from my stations</string>
+    <string name="no_kept_stations">Tap the heart on a station to keep it here</string>
+    <string name="no_stations_found">No stations found</string>
+    <string name="stations_load_failed">Couldn\'t load the stations</string>
+    <string name="station_not_answering">This station is not answering. Try again, or choose another one.</string>
     <string name="charts">Charts</string>
     <string name="mixes">Mixes</string>
     <string name="back_button_desc">Back</string>

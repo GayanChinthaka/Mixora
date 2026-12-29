@@ -85,6 +85,7 @@ val AudioTrackPlaybackParamsKey = booleanPreferencesKey("audioTrackPlaybackParam
 val VarispeedKey = booleanPreferencesKey("varispeed")
 
 val PersistentQueueKey = booleanPreferencesKey("persistentQueue")
+val KeptRadioStationsKey = stringPreferencesKey("keptRadioStations")
 val PersistentShuffleAcrossQueuesKey = booleanPreferencesKey("persistentShuffleAcrossQueues")
 val RememberShuffleAndRepeatKey = booleanPreferencesKey("rememberShuffleAndRepeat")
 val ShuffleModeKey = booleanPreferencesKey("shuffleMode")

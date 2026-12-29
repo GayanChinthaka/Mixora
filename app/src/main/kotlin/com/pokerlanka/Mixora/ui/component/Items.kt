@@ -106,6 +106,7 @@ import com.pokerlanka.mixora.db.entities.ArtistEntity
 import com.pokerlanka.mixora.db.entities.Playlist
 import com.pokerlanka.mixora.db.entities.Song
 import com.pokerlanka.mixora.models.MediaMetadata
+import com.pokerlanka.mixora.models.isRadio
 import com.pokerlanka.mixora.playback.queues.LocalAlbumRadio
 import com.pokerlanka.mixora.ui.utils.resize
 import com.pokerlanka.mixora.utils.joinByBullet
@@ -1099,7 +1100,7 @@ fun MediaMetadataListItem(
                 text = buildAnnotatedString {
                     val base = joinByBullet(
                         mediaMetadata.artists.joinToArtistString(" ${stringResource(R.string.and)} ") { it.name },
-                        makeTimeString(mediaMetadata.duration * 1000L)
+                        makeTimeString(mediaMetadata.duration * 1000L).takeUnless { mediaMetadata.isRadio }
                     )
                     append(base)
                     if (mediaMetadata.suggestedBy != null && base.isNotEmpty()) {
@@ -1270,6 +1271,7 @@ fun YouTubeGridItem(
             isPlaying = isPlaying,
             isLoading = isLoading,
             shape = if (item is ArtistItem) CircleShape else RoundedCornerShape(ThumbnailCornerRadius),
+            thumbnailRatio = thumbnailRatio,
         )
 
         if (item is SongItem && !isActive) {

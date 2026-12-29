@@ -20,6 +20,7 @@ import com.google.android.gms.cast.framework.media.RemoteMediaClient
 import com.google.android.gms.common.images.WebImage
 import com.pokerlanka.mixora.extensions.metadata
 import com.pokerlanka.mixora.models.MediaMetadata as AppMediaMetadata
+import com.pokerlanka.mixora.models.isRadio
 import com.pokerlanka.mixora.ui.utils.resize
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -527,8 +528,8 @@ class CastConnectionHandler(
         }
         
         return MediaInfo.Builder(streamUrl)
-            .setStreamType(MediaInfo.STREAM_TYPE_BUFFERED)
-            .setContentType("audio/mp4")
+            .setStreamType(if (metadata.isRadio) MediaInfo.STREAM_TYPE_LIVE else MediaInfo.STREAM_TYPE_BUFFERED)
+            .setContentType(if (metadata.isRadio) "audio/mpeg" else "audio/mp4")
             .setMetadata(castMetadata)
             .setCustomData(org.json.JSONObject().put("mediaId", metadata.id))
             .build()

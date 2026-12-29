@@ -107,7 +107,7 @@ import com.pokerlanka.innertube.models.YTItem
 import com.pokerlanka.innertube.utils.completed
 import com.pokerlanka.innertube.utils.parseCookieString
 import com.pokerlanka.mixora.LocalDatabase
-import com.pokerlanka.mixora.LocalHomeScrolled
+import com.pokerlanka.mixora.LocalPageScrolled
 import com.pokerlanka.mixora.LocalPlayerAwareWindowInsets
 import com.pokerlanka.mixora.LocalPlayerConnection
 import com.pokerlanka.mixora.LocalSyncUtils
@@ -732,11 +732,11 @@ fun HomeScreen(
     val lazylistState = rememberLazyListState()
 
     // The top bar is clear over the greeting and needs a ground once the page moves under it.
-    val homeScrolled = LocalHomeScrolled.current
-    LaunchedEffect(lazylistState, homeScrolled) {
+    val pageScrolled = LocalPageScrolled.current
+    LaunchedEffect(lazylistState, pageScrolled) {
         snapshotFlow {
             lazylistState.firstVisibleItemIndex > 0 || lazylistState.firstVisibleItemScrollOffset > 0
-        }.collect { homeScrolled.value = it }
+        }.collect { pageScrolled.value = it }
     }
 
     val currentGridHeight = SmallGridThumbnailHeight

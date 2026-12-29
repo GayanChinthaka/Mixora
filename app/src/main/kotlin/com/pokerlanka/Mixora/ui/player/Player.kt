@@ -76,6 +76,9 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.produceState
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.pokerlanka.innertube.models.MediaInfo
+import com.pokerlanka.mixora.models.isRadio
+import com.pokerlanka.mixora.models.isRadioId
+import com.pokerlanka.mixora.models.toRadioStation
 import com.pokerlanka.mixora.ui.utils.MediaDateCache
 import com.pokerlanka.mixora.ui.utils.formatMediaDate
 import androidx.compose.runtime.derivedStateOf
@@ -175,6 +178,7 @@ import com.pokerlanka.mixora.ui.utils.ShowMediaInfo
 import com.pokerlanka.mixora.ui.utils.ShowOffsetDialog
 import com.pokerlanka.mixora.utils.makeTimeString
 import com.pokerlanka.mixora.utils.rememberEnumPreference
+import com.pokerlanka.mixora.utils.rememberKeptStations
 import com.pokerlanka.mixora.utils.rememberPreference
 import com.pokerlanka.mixora.utils.safeDataStoreEdit
 import dagger.hilt.android.EntryPointAccessors
@@ -189,6 +193,7 @@ import timber.log.Timber
 import kotlin.math.max
 import kotlin.math.roundToInt
 import com.pokerlanka.mixora.ui.component.Icon as MIcon
+import com.pokerlanka.mixora.utils.toggleKeptStation
 
 
 /**
@@ -324,6 +329,7 @@ fun BottomSheetPlayer(
     val clipboardManager = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
     val menuState = LocalMenuState.current
     val sleepTimerDefaultSetTemplate = stringResource(R.string.sleep_timer_default_set)
+    val coroutineScope = rememberCoroutineScope()
     val copiedTitleStr = stringResource(R.string.copied_title)
     val copiedArtistStr = stringResource(R.string.copied_artist)
     val bottomSheetPageState = LocalBottomSheetPageState.current
@@ -448,6 +454,7 @@ fun BottomSheetPlayer(
     val playbackState by playerConnection.playbackState.collectAsState()
     val mediaMetadata by playerConnection.mediaMetadata.collectAsState()
     val currentSong by playerConnection.currentSong.collectAsStateWithLifecycle(initialValue = null)
+    val keptStations by rememberKeptStations()
     val automix by playerConnection.service.automixItems.collectAsStateWithLifecycle()
     val repeatMode by playerConnection.repeatMode.collectAsStateWithLifecycle()
     val canSkipPrevious by playerConnection.canSkipPrevious.collectAsStateWithLifecycle()
@@ -489,7 +496,7 @@ fun BottomSheetPlayer(
 
     LaunchedEffect(mediaMetadata?.id) {
         val currentId = mediaMetadata?.id
-        if (currentId != null && lastMediaId != null && currentId != lastMediaId) {
+        if (currentId != null && lastMediaId != null && currentId != lastMediaId || currentId?.isRadioId == true) {
             showInlineLyrics = false
             isFullScreen = false
         }
@@ -1057,8 +1064,11 @@ fun BottomSheetPlayer(
     ) {
         val controlsContent: @Composable ColumnScope.(MediaMetadata) -> Unit = { mediaMetadata ->
             val mediaInfo by produceState<MediaInfo?>(initialValue = null, mediaMetadata.id) {
-                value = MediaDateCache.getMediaInfo(mediaMetadata.id)
+                value = if (mediaMetadata.isRadio) null else MediaDateCache.getMediaInfo(mediaMetadata.id)
             }
+            val station = remember(mediaMetadata) { mediaMetadata.toRadioStation() }
+            val isStationKept = station != null && keptStations.any { it.streamUrl == station.streamUrl }
+            val shareLink = station?.streamUrl ?: "https://music.youtube.com/watch?v=${mediaMetadata.id}"
             val mediaDate = formatMediaDate(
                 uploadDate = mediaInfo?.uploadDate,
                 relativeDate = mediaInfo?.relativeDate,
@@ -1369,7 +1379,7 @@ fun BottomSheetPlayer(
                                                 type = "text/plain"
                                                 putExtra(
                                                     Intent.EXTRA_TEXT,
-                                                    "https://music.youtube.com/watch?v=${mediaMetadata.id}",
+                                                    shareLink,
                                                 )
                                             }
                                         context.startActivity(Intent.createChooser(intent, null))
@@ -1429,9 +1439,20 @@ fun BottomSheetPlayer(
                             } else {
                                 // For episodes, show saved state (inLibrary); for songs, show liked state
                                 val isEpisode = currentSong?.song?.isEpisode == true
-                                val isFavorite = if (isEpisode) currentSong?.song?.inLibrary != null else currentSong?.song?.liked == true
+                                val isFavorite =
+                                    when {
+                                        station != null -> isStationKept
+                                        isEpisode -> currentSong?.song?.inLibrary != null
+                                        else -> currentSong?.song?.liked == true
+                                    }
                                 FilledIconButton(
-                                    onClick = playerConnection::toggleLike,
+                                    onClick = {
+                                        if (station != null) {
+                                            coroutineScope.launch { context.toggleKeptStation(station) }
+                                        } else {
+                                            playerConnection.toggleLike()
+                                        }
+                                    },
                                     shape = CircleShape,
                                     colors =
                                         IconButtonDefaults.filledIconButtonColors(
@@ -1500,7 +1521,7 @@ fun BottomSheetPlayer(
                                                     type = "text/plain"
                                                     putExtra(
                                                         Intent.EXTRA_TEXT,
-                                                        "https://music.youtube.com/watch?v=${mediaMetadata.id}",
+                                                        shareLink,
                                                     )
                                                 }
                                             context.startActivity(Intent.createChooser(intent, null))
@@ -1603,48 +1624,55 @@ fun BottomSheetPlayer(
                         sliderPosition = null
                     }
 
-                    Slider(
-                        value = sliderValue,
-                        valueRange = sliderValueRange,
-                        onValueChange = onSliderValueChange,
-                        onValueChangeFinished = onSliderValueChangeFinished,
-                        thumb = { Spacer(modifier = Modifier.size(0.dp)) },
-                        track = { sliderState ->
-                            PlayerSliderTrack(
-                                sliderState = sliderState,
-                                colors = sliderColors,
-                                style = sliderStyle,
-                                trackHeight = 3.dp,
+                    if (mediaMetadata.isRadio) {
+                        LiveLabel(
+                            color = TextBackgroundColor,
+                            modifier = Modifier.align(Alignment.CenterHorizontally),
+                        )
+                    } else {
+                        Slider(
+                            value = sliderValue,
+                            valueRange = sliderValueRange,
+                            onValueChange = onSliderValueChange,
+                            onValueChangeFinished = onSliderValueChangeFinished,
+                            thumb = { Spacer(modifier = Modifier.size(0.dp)) },
+                            track = { sliderState ->
+                                PlayerSliderTrack(
+                                    sliderState = sliderState,
+                                    colors = sliderColors,
+                                    style = sliderStyle,
+                                    trackHeight = 3.dp,
+                                )
+                            },
+                            modifier = Modifier.padding(horizontal = PlayerHorizontalPadding),
+                        )
+
+                        Spacer(Modifier.height(4.dp))
+
+                        Row(
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically,
+                            modifier =
+                                Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = PlayerHorizontalPadding + 4.dp),
+                        ) {
+                            Text(
+                                text = makeTimeString(sliderPosition ?: effectivePosition),
+                                style = MaterialTheme.typography.labelMedium,
+                                color = TextBackgroundColor,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
                             )
-                        },
-                        modifier = Modifier.padding(horizontal = PlayerHorizontalPadding),
-                    )
 
-                    Spacer(Modifier.height(4.dp))
-
-                    Row(
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically,
-                        modifier =
-                            Modifier
-                                .fillMaxWidth()
-                                .padding(horizontal = PlayerHorizontalPadding + 4.dp),
-                    ) {
-                        Text(
-                            text = makeTimeString(sliderPosition ?: effectivePosition),
-                            style = MaterialTheme.typography.labelMedium,
-                            color = TextBackgroundColor,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-
-                        Text(
-                            text = if (duration != C.TIME_UNSET) makeTimeString(duration) else "",
-                            style = MaterialTheme.typography.labelMedium,
-                            color = TextBackgroundColor,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
+                            Text(
+                                text = if (duration != C.TIME_UNSET) makeTimeString(duration) else "",
+                                style = MaterialTheme.typography.labelMedium,
+                                color = TextBackgroundColor,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
                     }
 
                     Spacer(Modifier.height(24.dp))
@@ -1667,24 +1695,27 @@ fun BottomSheetPlayer(
                                 .fillMaxWidth()
                                 .padding(horizontal = PlayerHorizontalPadding),
                     ) {
-                        // 1. Shuffle Button
-                        FilledIconButton(
-                            onClick = {
-                                playerConnection.toggleShuffleMode()
-                            },
-                            shape = CircleShape,
-                            colors =
-                                IconButtonDefaults.filledIconButtonColors(
-                                    containerColor = if (shuffleModeEnabled) textButtonColor else sideButtonContainerColor,
-                                    contentColor = if (shuffleModeEnabled) iconButtonColor else sideButtonContentColor.copy(alpha = 0.5f),
-                                ),
-                            modifier = Modifier.size(46.dp),
-                        ) {
-                            Icon(
-                                painter = painterResource(R.drawable.shuffle),
-                                contentDescription = stringResource(R.string.shuffle),
-                                modifier = Modifier.size(22.dp),
-                            )
+                        // One live station has no order to shuffle and no end to repeat from.
+                        if (!mediaMetadata.isRadio) {
+                            // 1. Shuffle Button
+                            FilledIconButton(
+                                onClick = {
+                                    playerConnection.toggleShuffleMode()
+                                },
+                                shape = CircleShape,
+                                colors =
+                                    IconButtonDefaults.filledIconButtonColors(
+                                        containerColor = if (shuffleModeEnabled) textButtonColor else sideButtonContainerColor,
+                                        contentColor = if (shuffleModeEnabled) iconButtonColor else sideButtonContentColor.copy(alpha = 0.5f),
+                                    ),
+                                modifier = Modifier.size(46.dp),
+                            ) {
+                                Icon(
+                                    painter = painterResource(R.drawable.shuffle),
+                                    contentDescription = stringResource(R.string.shuffle),
+                                    modifier = Modifier.size(22.dp),
+                                )
+                            }
                         }
 
                         // 2. Previous Button
@@ -1758,38 +1789,40 @@ fun BottomSheetPlayer(
                             )
                         }
 
-                        // 5. Repeat Button
-                        FilledIconButton(
-                            onClick = {
-                                playerConnection.toggleRepeatMode()
-                            },
-                            shape = CircleShape,
-                            colors =
-                                IconButtonDefaults.filledIconButtonColors(
-                                    containerColor = if (repeatMode != Player.REPEAT_MODE_OFF) textButtonColor else sideButtonContainerColor,
-                                    contentColor = if (repeatMode != Player.REPEAT_MODE_OFF) iconButtonColor else sideButtonContentColor.copy(alpha = 0.5f),
-                                ),
-                            modifier = Modifier.size(46.dp),
-                        ) {
-                            Icon(
-                                painter =
-                                    painterResource(
-                                        when (repeatMode) {
-                                            Player.REPEAT_MODE_OFF, Player.REPEAT_MODE_ALL -> R.drawable.repeat
-                                            Player.REPEAT_MODE_ONE -> R.drawable.repeat_one
-                                            else -> R.drawable.repeat
-                                        },
+                        if (!mediaMetadata.isRadio) {
+                            // 5. Repeat Button
+                            FilledIconButton(
+                                onClick = {
+                                    playerConnection.toggleRepeatMode()
+                                },
+                                shape = CircleShape,
+                                colors =
+                                    IconButtonDefaults.filledIconButtonColors(
+                                        containerColor = if (repeatMode != Player.REPEAT_MODE_OFF) textButtonColor else sideButtonContainerColor,
+                                        contentColor = if (repeatMode != Player.REPEAT_MODE_OFF) iconButtonColor else sideButtonContentColor.copy(alpha = 0.5f),
                                     ),
-                                contentDescription = stringResource(
-                                    when (repeatMode) {
-                                        Player.REPEAT_MODE_OFF -> R.string.repeat_mode_off
-                                        Player.REPEAT_MODE_ONE -> R.string.repeat_mode_one
-                                        Player.REPEAT_MODE_ALL -> R.string.repeat_mode_all
-                                        else -> R.string.repeat_mode_off
-                                    }
-                                ),
-                                modifier = Modifier.size(22.dp),
-                            )
+                                modifier = Modifier.size(46.dp),
+                            ) {
+                                Icon(
+                                    painter =
+                                        painterResource(
+                                            when (repeatMode) {
+                                                Player.REPEAT_MODE_OFF, Player.REPEAT_MODE_ALL -> R.drawable.repeat
+                                                Player.REPEAT_MODE_ONE -> R.drawable.repeat_one
+                                                else -> R.drawable.repeat
+                                            },
+                                        ),
+                                    contentDescription = stringResource(
+                                        when (repeatMode) {
+                                            Player.REPEAT_MODE_OFF -> R.string.repeat_mode_off
+                                            Player.REPEAT_MODE_ONE -> R.string.repeat_mode_one
+                                            Player.REPEAT_MODE_ALL -> R.string.repeat_mode_all
+                                            else -> R.string.repeat_mode_off
+                                        }
+                                    ),
+                                    modifier = Modifier.size(22.dp),
+                                )
+                            }
                         }
                     }
                 }
@@ -1959,6 +1992,33 @@ fun BottomSheetPlayer(
                 isFullScreen = false
                 showInlineLyrics = false
             },
+        )
+    }
+}
+
+/** Stands where a song has its seek bar. */
+@Composable
+private fun LiveLabel(
+    color: Color,
+    modifier: Modifier = Modifier,
+) {
+    Row(
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        modifier =
+            modifier
+                .background(color.copy(alpha = 0.12f), CircleShape)
+                .padding(horizontal = 16.dp, vertical = 8.dp),
+    ) {
+        Box(
+            Modifier
+                .size(8.dp)
+                .background(Color(0xFFFF3B30), CircleShape),
+        )
+        Text(
+            text = stringResource(R.string.live),
+            style = MaterialTheme.typography.labelLarge,
+            color = color,
         )
     }
 }

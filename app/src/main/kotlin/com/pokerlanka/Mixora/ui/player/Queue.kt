@@ -109,6 +109,8 @@ import com.pokerlanka.mixora.extensions.metadata
 import com.pokerlanka.mixora.extensions.move
 import com.pokerlanka.mixora.extensions.toggleRepeatMode
 import com.pokerlanka.mixora.models.MediaMetadata
+import com.pokerlanka.mixora.models.isRadio
+import com.pokerlanka.mixora.models.isRadioId
 import com.pokerlanka.mixora.ui.component.ActionPromptDialog
 import com.pokerlanka.mixora.ui.component.BottomSheet
 import com.pokerlanka.mixora.ui.component.BottomSheetState
@@ -240,13 +242,17 @@ fun Queue(
         }
     }
 
+    val queueWindows by playerConnection.queueWindows.collectAsStateWithLifecycle()
+    // A station plays alone, so there is no list to open until the user adds something behind it.
+    val showsQueue = mediaMetadata?.isRadio != true || queueWindows.size > 1
+
     BottomSheet(
         state = state,
         modifier = modifier,
         background = {
             Box(Modifier.fillMaxSize().background(Color.Unspecified))
         },
-        isExpandable = !showInlineLyrics,
+        isExpandable = !showInlineLyrics && showsQueue,
         collapsedContent = {
             Row(
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
@@ -264,42 +270,46 @@ fun Queue(
                 val buttonHeight = 44.dp
                 val iconSize = 22.dp
 
-                // 1. List / Queue Button (50% width). On the lyrics screen this tab leads
-                // back to the player instead of opening the queue.
-                PlayerQueueButton(
-                    icon = if (showInlineLyrics) R.drawable.music_note else R.drawable.queue_music,
-                    text = stringResource(if (showInlineLyrics) R.string.player else R.string.queue),
-                    onClick = { if (showInlineLyrics) onShowPlayer() else state.expandSoft() },
-                    isActive = false,
-                    shape = CircleShape,
-                    modifier =
-                        Modifier
-                            .weight(1f)
-                            .height(buttonHeight),
-                    textButtonColor = textButtonColor,
-                    iconButtonColor = iconButtonColor,
-                    iconSize = iconSize,
-                    textBackgroundColor = TextBackgroundColor,
-                    playerBackground = playerBackground,
-                )
+                if (showsQueue) {
+                    // 1. List / Queue Button (50% width). On the lyrics screen this tab leads
+                    // back to the player instead of opening the queue.
+                    PlayerQueueButton(
+                        icon = if (showInlineLyrics) R.drawable.music_note else R.drawable.queue_music,
+                        text = stringResource(if (showInlineLyrics) R.string.player else R.string.queue),
+                        onClick = { if (showInlineLyrics) onShowPlayer() else state.expandSoft() },
+                        isActive = false,
+                        shape = CircleShape,
+                        modifier =
+                            Modifier
+                                .weight(1f)
+                                .height(buttonHeight),
+                        textButtonColor = textButtonColor,
+                        iconButtonColor = iconButtonColor,
+                        iconSize = iconSize,
+                        textBackgroundColor = TextBackgroundColor,
+                        playerBackground = playerBackground,
+                    )
+                }
 
-                // 2. Lyrics Button (50% width)
-                PlayerQueueButton(
-                    icon = R.drawable.lyrics,
-                    text = stringResource(R.string.lyrics),
-                    onClick = { onToggleLyrics() },
-                    isActive = showInlineLyrics,
-                    shape = CircleShape,
-                    modifier =
-                        Modifier
-                            .weight(1f)
-                            .height(buttonHeight),
-                    textButtonColor = textButtonColor,
-                    iconButtonColor = iconButtonColor,
-                    iconSize = iconSize,
-                    textBackgroundColor = TextBackgroundColor,
-                    playerBackground = playerBackground,
-                )
+                if (mediaMetadata?.isRadio != true) {
+                    // 2. Lyrics Button (50% width)
+                    PlayerQueueButton(
+                        icon = R.drawable.lyrics,
+                        text = stringResource(R.string.lyrics),
+                        onClick = { onToggleLyrics() },
+                        isActive = showInlineLyrics,
+                        shape = CircleShape,
+                        modifier =
+                            Modifier
+                                .weight(1f)
+                                .height(buttonHeight),
+                        textButtonColor = textButtonColor,
+                        iconButtonColor = iconButtonColor,
+                        iconSize = iconSize,
+                        textBackgroundColor = TextBackgroundColor,
+                        playerBackground = playerBackground,
+                    )
+                }
             }
         },
     ) {
@@ -432,7 +442,6 @@ fun Queue(
             )
         }
         val queueTitle by playerConnection.queueTitle.collectAsStateWithLifecycle()
-        val queueWindows by playerConnection.queueWindows.collectAsStateWithLifecycle()
         val automix by playerConnection.service.automixItems.collectAsStateWithLifecycle()
         val mutableQueueWindows = remember { mutableStateListOf<Timeline.Window>() }
         val queueLength =
@@ -619,28 +628,31 @@ fun Queue(
                                                 onCheckedChange = onCheckedChange,
                                             )
                                         } else {
-                                            IconButton(
-                                                onClick = {
-                                                    menuState.show {
-                                                        QueueMenu(
-                                                            mediaMetadata = window.mediaItem.metadata!!,
-                                                            playerBottomSheetState = playerBottomSheetState,
-                                                            onShowDetailsDialog = {
-                                                                window.mediaItem.mediaId.let {
-                                                                    bottomSheetPageState.show {
-                                                                        ShowMediaInfo(it)
+                                            // The menu is all about songs.
+                                            if (!window.mediaItem.mediaId.isRadioId) {
+                                                IconButton(
+                                                    onClick = {
+                                                        menuState.show {
+                                                            QueueMenu(
+                                                                mediaMetadata = window.mediaItem.metadata!!,
+                                                                playerBottomSheetState = playerBottomSheetState,
+                                                                onShowDetailsDialog = {
+                                                                    window.mediaItem.mediaId.let {
+                                                                        bottomSheetPageState.show {
+                                                                            ShowMediaInfo(it)
+                                                                        }
                                                                     }
-                                                                }
-                                                            },
-                                                            onDismiss = menuState::dismiss,
-                                                        )
-                                                    }
-                                                },
-                                            ) {
-                                                Icon(
-                                                    painter = painterResource(R.drawable.more_vert),
-                                                    contentDescription = null,
-                                                )
+                                                                },
+                                                                onDismiss = menuState::dismiss,
+                                                            )
+                                                        }
+                                                    },
+                                                ) {
+                                                    Icon(
+                                                        painter = painterResource(R.drawable.more_vert),
+                                                        contentDescription = null,
+                                                    )
+                                                }
                                             }
                                             if (!locked) {
                                                 IconButton(

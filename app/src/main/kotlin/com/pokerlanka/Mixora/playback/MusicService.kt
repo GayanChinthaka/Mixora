@@ -33,6 +33,7 @@ import android.os.Build
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
+import android.os.SystemClock
 import android.widget.Toast
 import androidx.core.app.NotificationCompat
 import androidx.datastore.preferences.core.Preferences
@@ -80,8 +81,13 @@ import androidx.media3.exoplayer.audio.AudioSink
 import androidx.media3.exoplayer.audio.MediaCodecAudioRenderer
 import androidx.media3.exoplayer.audio.SilenceSkippingAudioProcessor
 import androidx.media3.exoplayer.mediacodec.MediaCodecSelector
+import androidx.media3.exoplayer.drm.DrmSessionManagerProvider
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
+import androidx.media3.exoplayer.source.MediaSource
+import androidx.media3.exoplayer.source.ProgressiveMediaSource
 import androidx.media3.exoplayer.source.ShuffleOrder.DefaultShuffleOrder
+import androidx.media3.exoplayer.upstream.LoadErrorHandlingPolicy
+import androidx.media3.extractor.DefaultExtractorsFactory
 import androidx.media3.extractor.ExtractorsFactory
 import androidx.media3.extractor.mkv.MatroskaExtractor
 import androidx.media3.extractor.mp4.FragmentedMp4Extractor
@@ -172,7 +178,11 @@ import com.pokerlanka.mixora.extensions.toPersistQueue
 import com.pokerlanka.mixora.extensions.toQueue
 import com.pokerlanka.mixora.models.PersistPlayerState
 import com.pokerlanka.mixora.models.PersistQueue
+import com.pokerlanka.mixora.models.isRadio
+import com.pokerlanka.mixora.models.isRadioId
+import com.pokerlanka.mixora.models.radioStreamUrl
 import com.pokerlanka.mixora.models.toMediaMetadata
+import com.pokerlanka.mixora.models.toRadioStation
 import com.pokerlanka.mixora.playback.audio.SilenceDetectorAudioProcessor
 import com.pokerlanka.mixora.playback.queues.EmptyQueue
 import com.pokerlanka.mixora.playback.queues.ListQueue
@@ -427,6 +437,9 @@ class MusicService :
     private var retryCount = 0
     private var initialBufferRecoveryJob: Job? = null
     private var initialBufferRecoveryAttemptedMediaId: String? = null
+    private var reconnectingStationId: String? = null
+    private var stationReconnects = 0
+    private var stationPausedAt = 0L
     // True only when stopOnError() paused playback purely because of a network outage
     // (waitOnNetworkError exhausting its attempts). Lets triggerRetry() know it's safe —
     // and necessary — to explicitly resume playback once connectivity returns, rather than
@@ -711,6 +724,8 @@ class MusicService :
                     Timber.tag(TAG).i("QUALITY CHANGED: $oldQuality -> $newQuality")
 
                     val mediaId = player.currentMediaItem?.mediaId ?: return@collect
+                    // A station has the one quality it sends.
+                    if (mediaId.isRadioId) return@collect
                     val currentPosition = player.currentPosition
                     val wasPlaying = player.isPlaying
                     val currentIndex = player.currentMediaItemIndex
@@ -1315,8 +1330,10 @@ class MusicService :
     }
 
     private fun updateNotification(isLiked: Boolean? = currentSong.value?.song?.let { if (it.isEpisode) it.inLibrary != null else it.liked }) {
+        // One live station has no order to shuffle and no end to repeat from.
+        val isRadio = player.currentMediaItem?.mediaId?.isRadioId == true
         mediaSession?.setCustomLayout(
-            listOf(
+            listOfNotNull(
                 CommandButton
                     .Builder()
                     .setDisplayName(
@@ -1350,13 +1367,15 @@ class MusicService :
                             else -> throw IllegalStateException()
                         },
                     ).setSessionCommand(CommandToggleRepeatMode)
-                    .build(),
+                    .build()
+                    .takeUnless { isRadio },
                 CommandButton
                     .Builder()
                     .setDisplayName(getString(if (player.shuffleModeEnabled) R.string.action_shuffle_off else R.string.action_shuffle_on))
                     .setIconResId(if (player.shuffleModeEnabled) R.drawable.shuffle_on else R.drawable.shuffle)
                     .setSessionCommand(CommandToggleShuffle)
-                    .build(),
+                    .build()
+                    .takeUnless { isRadio },
                 CommandButton
                     .Builder()
                     .setDisplayName(getString(R.string.start_radio))
@@ -1586,6 +1605,8 @@ class MusicService :
         }
 
         val currentMediaMetadata = player.currentMetadata ?: return
+        // YouTube knows nothing to follow a live station with.
+        if (currentMediaMetadata.isRadio) return
 
         val currentIndex = player.currentMediaItemIndex
         val currentMediaId = currentMediaMetadata.id
@@ -2223,7 +2244,10 @@ class MusicService :
                 scope.launch(Dispatchers.IO) { markCachedIfFullyDownloaded(previousId) }
             }
         }
+        val changedToOrFromRadio =
+            (lastTransitionedMediaId?.isRadioId == true) != (mediaItem?.mediaId?.isRadioId == true)
         lastTransitionedMediaId = mediaItem?.mediaId
+        if (changedToOrFromRadio) updateNotification()
         initialBufferRecoveryJob?.cancel()
         initialBufferRecoveryJob = null
         initialBufferRecoveryAttemptedMediaId = null
@@ -2310,6 +2334,12 @@ class MusicService :
     ) {
         updateInitialBufferRecovery(playbackState)
 
+        // A live stream has no end: the station dropped the connection.
+        if (playbackState == Player.STATE_ENDED && player.currentMediaItem?.mediaId?.isRadioId == true) {
+            reconnectStation()
+            return
+        }
+
         if (playbackState == Player.STATE_ENDED) {
             // Check sleep timer guard - don't autoplay/repeat if sleep timer will pause
             val timer = sleepTimer ?: return
@@ -2389,6 +2419,16 @@ class MusicService :
             }
         }
 
+        if (player.currentMediaItem?.mediaId?.isRadioId == true) {
+            if (!playWhenReady) {
+                stationPausedAt = SystemClock.elapsedRealtime()
+            } else if (SystemClock.elapsedRealtime() - stationPausedAt > STATION_PAUSE_LIMIT_MS) {
+                // What was buffered before the pause is old by now. A seek makes the player connect
+                // again and go on with what the station sends at this moment.
+                player.seekToDefaultPosition()
+            }
+        }
+
         if (!playWhenReady) {
             val currentMetadata = player.currentMediaItem?.metadata
             if (currentMetadata?.isEpisode == true && player.currentPosition > 0) {
@@ -2414,6 +2454,7 @@ class MusicService :
                 player.playWhenReady &&
                 player.currentPosition < INITIAL_BUFFER_RECOVERY_POSITION_MS &&
                 mediaId != null &&
+                !mediaId.isRadioId &&
                 initialBufferRecoveryAttemptedMediaId != mediaId
 
         if (!shouldWatch) {
@@ -2687,6 +2728,12 @@ class MusicService :
             .w(error, "Player error occurred for $mediaId: errorCode=${error.errorCode}, message=${error.message}")
         reportException(error)
 
+        // The recovery below is about YouTube addresses and caches, and a station has neither.
+        if (mediaId?.isRadioId == true) {
+            reconnectStation()
+            return
+        }
+
         if (mediaId != null && hasExceededRetryLimit(mediaId)) {
             Timber.tag(TAG).w("Song $mediaId has exceeded retry limit, skipping")
             markSongAsFailed(mediaId)
@@ -2762,6 +2809,41 @@ class MusicService :
             Timber.tag(TAG).d("Stopping playback due to unrecoverable error")
             stopOnError()
         }
+    }
+
+    /**
+     * Connects to the current station again after its stream broke or ended. It gives up after
+     * [MAX_STATION_RECONNECTS] tries in a row, and leaves the error on screen with its retry button.
+     */
+    private fun reconnectStation() {
+        val mediaId = player.currentMediaItem?.mediaId ?: return
+        if (!isNetworkConnected.value) {
+            // The retry only prepares the player, which does nothing for a stream that has ended.
+            player.seekToDefaultPosition()
+            waitOnNetworkError()
+            return
+        }
+
+        if (mediaId != reconnectingStationId || player.currentPosition > STATION_STABLE_MS) {
+            reconnectingStationId = mediaId
+            stationReconnects = 0
+        }
+        if (stationReconnects >= MAX_STATION_RECONNECTS) {
+            Timber.tag(TAG).w("Station does not answer, stopping playback")
+            reconnectingStationId = null
+            stopOnError()
+            return
+        }
+
+        stationReconnects++
+        retryJob?.cancel()
+        retryJob =
+            scope.launch {
+                delay(1000L * stationReconnects)
+                if (player.currentMediaItem?.mediaId != mediaId) return@launch
+                player.seekToDefaultPosition()
+                player.prepare()
+            }
     }
 
     /**
@@ -3357,13 +3439,49 @@ class MusicService :
         }
     }
 
-    private fun createMediaSourceFactory() =
-        DefaultMediaSourceFactory(
-            createDataSourceFactory(),
-            ExtractorsFactory {
-                arrayOf(MatroskaExtractor(), FragmentedMp4Extractor(), Mp4Extractor())
-            },
+    private fun createMediaSourceFactory(): MediaSource.Factory =
+        StationAwareMediaSourceFactory(
+            songs =
+                DefaultMediaSourceFactory(
+                    createDataSourceFactory(),
+                    ExtractorsFactory {
+                        arrayOf(MatroskaExtractor(), FragmentedMp4Extractor(), Mp4Extractor())
+                    },
+                ),
+            // Straight from the station, past the caches and the YouTube lookup, and with every
+            // format the player can read because stations send MP3, AAC, Ogg and FLAC.
+            stations =
+                ProgressiveMediaSource.Factory(
+                    OkHttpDataSource.Factory(OkHttpClient()),
+                    DefaultExtractorsFactory(),
+                ),
         )
+
+    private class StationAwareMediaSourceFactory(
+        private val songs: MediaSource.Factory,
+        private val stations: MediaSource.Factory,
+    ) : MediaSource.Factory {
+        override fun setDrmSessionManagerProvider(
+            drmSessionManagerProvider: DrmSessionManagerProvider,
+        ): MediaSource.Factory =
+            apply {
+                songs.setDrmSessionManagerProvider(drmSessionManagerProvider)
+                stations.setDrmSessionManagerProvider(drmSessionManagerProvider)
+            }
+
+        override fun setLoadErrorHandlingPolicy(
+            loadErrorHandlingPolicy: LoadErrorHandlingPolicy,
+        ): MediaSource.Factory =
+            apply {
+                songs.setLoadErrorHandlingPolicy(loadErrorHandlingPolicy)
+                stations.setLoadErrorHandlingPolicy(loadErrorHandlingPolicy)
+            }
+
+        override fun getSupportedTypes(): IntArray = songs.supportedTypes
+
+        override fun createMediaSource(mediaItem: MediaItem): MediaSource =
+            (if (mediaItem.mediaId.isRadioId) stations else songs).createMediaSource(mediaItem)
+    }
 
     private fun createRenderersFactory(
         normalizationProcessor: VolumeNormalizationAudioProcessor,
@@ -3445,6 +3563,8 @@ class MusicService :
             return
         }
         val mediaItem = eventTime.timeline.getWindow(eventTime.windowIndex, Timeline.Window()).mediaItem
+        // The history is one of songs, here and at YouTube.
+        if (mediaItem.mediaId.isRadioId) return
         val historyDurationMs = dataStore[HistoryDuration]?.times(1000f) ?: 30000f
         val isListenHistoryPaused = dataStore.get(PauseListenHistoryKey, false)
 
@@ -4017,14 +4137,19 @@ class MusicService :
 
                     val songData = currentSong.value
                     val song = songData?.song
-                    val songTitle = song?.title ?: getString(R.string.no_song_playing)
-                    val artistName = songData?.artists?.joinToArtistString(getArtistSeparator(this@MusicService)) { it.name } ?: getString(R.string.tap_to_open)
+                    // A station is not in the library, so it is described by the player.
+                    val station = player.currentMetadata?.toRadioStation()
+                    val songTitle = station?.name ?: song?.title ?: getString(R.string.no_song_playing)
+                    val artistName =
+                        station?.detail
+                            ?: songData?.artists?.joinToArtistString(getArtistSeparator(this@MusicService)) { it.name }
+                            ?: getString(R.string.tap_to_open)
                     val resolvedIsLiked = isLikedRequested == true
 
                     widgetManager.updateWidgets(
                         title = songTitle,
                         artist = artistName,
-                        artworkUri = song?.thumbnailUrl,
+                        artworkUri = if (station != null) station.iconUrl else song?.thumbnailUrl,
                         isPlaying = playing,
                         isLiked = resolvedIsLiked,
                         duration = if (player.duration != C.TIME_UNSET) player.duration else 0,
@@ -4081,6 +4206,7 @@ class MusicService :
      */
     suspend fun getStreamUrl(mediaId: String): String? =
         withContext(Dispatchers.IO) {
+            mediaId.radioStreamUrl?.let { return@withContext it }
             try {
                 val song = database.songEntity(mediaId)
                 val playbackData =
@@ -4358,6 +4484,10 @@ class MusicService :
         const val PERSISTENT_PLAYER_STATE_FILE = "persistent_player_state.data"
         const val MAX_CONSECUTIVE_ERR = 5
         const val MAX_RETRY_COUNT = 10
+
+        private const val MAX_STATION_RECONNECTS = 3
+        private const val STATION_STABLE_MS = 30_000L
+        private const val STATION_PAUSE_LIMIT_MS = 3_000L
 
         private const val INITIAL_BUFFER_RECOVERY_DELAY_MS = 15_000L
         private const val INITIAL_BUFFER_RECOVERY_POSITION_MS = 5_000L
