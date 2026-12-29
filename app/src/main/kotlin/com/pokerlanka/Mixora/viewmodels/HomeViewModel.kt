@@ -7,6 +7,7 @@
 package com.pokerlanka.mixora.viewmodels
 
 import android.content.Context
+import android.os.SystemClock
 import androidx.compose.runtime.Immutable
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
@@ -50,7 +51,9 @@ import com.pokerlanka.mixora.utils.reportException
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -61,8 +64,10 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import timber.log.Timber
 import java.time.LocalDateTime
+import java.util.concurrent.ConcurrentHashMap
 import javax.inject.Inject
 import kotlin.random.Random
 
@@ -71,6 +76,15 @@ data class DailyDiscoverItem(
     val recommendation: YTItem,
     val relatedEndpoint: BrowseEndpoint?
 )
+
+enum class GenreLoad { IDLE, LOADING, FAILED }
+
+private class GenrePage(
+    val page: HomePage,
+    val loadedAt: Long,
+)
+
+private const val GENRE_KEPT_MS = 30 * 60 * 1000L
 
 data class CommunityPlaylistItem(
     val playlist: PlaylistItem,
@@ -124,6 +138,12 @@ class HomeViewModel @Inject constructor(
     val communityPlaylists = MutableStateFlow<List<CommunityPlaylistItem>?>(null)
     val selectedChip = MutableStateFlow<HomePage.Chip?>(null)
     private val previousHomePage = MutableStateFlow<HomePage?>(null)
+    val genreLoad = MutableStateFlow(GenreLoad.IDLE)
+
+    // A genre that was open a moment ago comes back without a wait.
+    private val genrePages = ConcurrentHashMap<HomePage.Chip, GenrePage>()
+    private var genreJob: Job? = null
+    private var loadMoreJob: Job? = null
 
     // Official API data for podcast sections
     val savedPodcastShows = MutableStateFlow<List<com.pokerlanka.innertube.models.PodcastItem>>(emptyList())
@@ -463,6 +483,7 @@ class HomeViewModel @Inject constructor(
 
     private suspend fun load() {
         isLoading.value = true
+        genrePages.clear()
         val hideExplicit = context.dataStore.get(HideExplicitKey, false)
         val hideVideoSongs = context.dataStore.get(HideVideoSongsKey, false)
         val hideYoutubeShorts = context.dataStore.get(HideYoutubeShortsKey, false)
@@ -490,7 +511,7 @@ class HomeViewModel @Inject constructor(
 
             launch(Dispatchers.IO) {
                 YouTube.home().onSuccess { page ->
-                    homePage.value = page.copy(
+                    val loaded = page.copy(
                         sections = page.sections.mapNotNull { section ->
                             val filtered = section.items
                                 .filterOutNulls()
@@ -500,6 +521,10 @@ class HomeViewModel @Inject constructor(
                             if (filtered.isEmpty()) null else section.copy(items = filtered)
                         }
                     )
+                    withContext(Dispatchers.Main) {
+                        // While a genre is open, the normal page waits behind it.
+                        if (selectedChip.value == null) homePage.value = loaded else previousHomePage.value = loaded
+                    }
                 }.onFailure { reportException(it) }
             }
 
@@ -604,12 +629,10 @@ class HomeViewModel @Inject constructor(
         val hideVideoSongs = context.dataStore.get(HideVideoSongsKey, false)
         val hideYoutubeShorts = context.dataStore.get(HideYoutubeShortsKey, false)
 
-        viewModelScope.launch(Dispatchers.IO) {
-            _isLoadingMore.value = true
-            val nextSections = YouTube.home(continuation).getOrNull() ?: run {
-                _isLoadingMore.value = false
-                return@launch
-            }
+        _isLoadingMore.value = true
+        loadMoreJob = viewModelScope.launch(Dispatchers.IO) {
+            val nextSections = YouTube.home(continuation).getOrNull() ?: return@launch
+            ensureActive()
 
             homePage.value = nextSections.copy(
                 chips = homePage.value?.chips,
@@ -622,41 +645,85 @@ class HomeViewModel @Inject constructor(
                     if (filteredItems.isEmpty()) null else section.copy(items = filteredItems)
                 }
             )
-            _isLoadingMore.value = false
-        }
+        }.also { job -> job.invokeOnCompletion { _isLoadingMore.value = false } }
     }
 
+    /** Opens a genre, or goes back to the normal page when it is the open one. The chip reacts at once. */
     fun toggleChip(chip: HomePage.Chip?) {
+        genreJob?.cancel()
+        loadMoreJob?.cancel()
+
         if (chip == null || chip == selectedChip.value && previousHomePage.value != null) {
             homePage.value = previousHomePage.value
             previousHomePage.value = null
             selectedChip.value = null
+            genreLoad.value = GenreLoad.IDLE
             return
         }
 
         if (selectedChip.value == null) {
             previousHomePage.value = homePage.value
         }
+        selectedChip.value = chip
+        openGenre(chip)
+    }
 
-        viewModelScope.launch(Dispatchers.IO) {
-            val hideExplicit = context.dataStore.get(HideExplicitKey, false)
-            val hideVideoSongs = context.dataStore.get(HideVideoSongsKey, false)
-            val hideYoutubeShorts = context.dataStore.get(HideYoutubeShortsKey, false)
-            val nextSections = YouTube.home(params = chip.endpoint?.params).getOrNull() ?: return@launch
+    fun retryGenre() {
+        selectedChip.value?.let(::openGenre)
+    }
 
-            homePage.value = nextSections.copy(
-                chips = homePage.value?.chips,
-                sections = nextSections.sections.mapNotNull { section ->
-                    section.copy(items = section.items.filterOutNulls().filterExplicit(hideExplicit).filterVideoSongs(hideVideoSongs).filterYoutubeShorts(hideYoutubeShorts))
-                }
-            )
-            selectedChip.value = chip
+    private fun openGenre(chip: HomePage.Chip) {
+        genreJob?.cancel()
 
+        val kept = genrePages[chip]?.takeIf { SystemClock.elapsedRealtime() - it.loadedAt < GENRE_KEPT_MS }?.page
+        if (kept != null) {
+            showGenre(kept)
+        } else {
+            homePage.value = homePage.value?.copy(sections = emptyList(), continuation = null)
+            genreLoad.value = GenreLoad.LOADING
+        }
+
+        genreJob = viewModelScope.launch(Dispatchers.IO) {
             // Fetch podcast-specific data when podcasts chip is selected
             if (chip.title.contains("Podcast", ignoreCase = true)) {
-                fetchPodcastData()
+                launch { fetchPodcastData() }
+            }
+            if (kept != null) return@launch
+
+            val page = fetchGenre(chip)
+            // On the main thread, where the chips are tapped, so a genre that was left cannot come back.
+            withContext(Dispatchers.Main) {
+                if (page != null) keepAndShowGenre(chip, page) else genreLoad.value = GenreLoad.FAILED
             }
         }
+    }
+
+    private suspend fun fetchGenre(chip: HomePage.Chip): HomePage? {
+        val hideExplicit = context.dataStore.get(HideExplicitKey, false)
+        val hideVideoSongs = context.dataStore.get(HideVideoSongsKey, false)
+        val hideYoutubeShorts = context.dataStore.get(HideYoutubeShortsKey, false)
+        val page = YouTube.home(params = chip.endpoint?.params).getOrNull() ?: return null
+
+        return page.copy(
+            sections = page.sections.mapNotNull { section ->
+                val items = section.items
+                    .filterOutNulls()
+                    .filterExplicit(hideExplicit)
+                    .filterVideoSongs(hideVideoSongs)
+                    .filterYoutubeShorts(hideYoutubeShorts)
+                if (items.isEmpty()) null else section.copy(items = items)
+            }
+        )
+    }
+
+    private fun keepAndShowGenre(chip: HomePage.Chip, page: HomePage) {
+        genrePages[chip] = GenrePage(page, SystemClock.elapsedRealtime())
+        showGenre(page)
+    }
+
+    private fun showGenre(page: HomePage) {
+        homePage.value = page.copy(chips = homePage.value?.chips)
+        genreLoad.value = GenreLoad.IDLE
     }
 
     private suspend fun fetchPodcastData() {
@@ -702,17 +769,9 @@ class HomeViewModel @Inject constructor(
             // If a chip is selected, reload the chip's content instead of the default home
             val currentChip = selectedChip.value
             if (currentChip != null) {
-                val hideExplicit = context.dataStore.get(HideExplicitKey, false)
-                val hideVideoSongs = context.dataStore.get(HideVideoSongsKey, false)
-                val hideYoutubeShorts = context.dataStore.get(HideYoutubeShortsKey, false)
-                val nextSections = YouTube.home(params = currentChip.endpoint?.params).getOrNull()
-                if (nextSections != null) {
-                    homePage.value = nextSections.copy(
-                        chips = homePage.value?.chips,
-                        sections = nextSections.sections.mapNotNull { section ->
-                            section.copy(items = section.items.filterOutNulls().filterExplicit(hideExplicit).filterVideoSongs(hideVideoSongs).filterYoutubeShorts(hideYoutubeShorts))
-                        }
-                    )
+                val page = fetchGenre(currentChip)
+                withContext(Dispatchers.Main) {
+                    if (page != null && selectedChip.value == currentChip) keepAndShowGenre(currentChip, page)
                 }
             } else {
                 load()

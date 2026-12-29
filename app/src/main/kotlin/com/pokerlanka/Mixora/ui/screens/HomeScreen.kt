@@ -7,6 +7,7 @@
 package com.pokerlanka.mixora.ui.screens
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
@@ -32,6 +33,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.systemBars
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyItemScope
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyHorizontalGrid
@@ -107,7 +109,6 @@ import com.pokerlanka.innertube.utils.parseCookieString
 import com.pokerlanka.mixora.LocalDatabase
 import com.pokerlanka.mixora.LocalHomeScrolled
 import com.pokerlanka.mixora.LocalPlayerAwareWindowInsets
-import com.pokerlanka.mixora.LocalPlayerBottomSheetState
 import com.pokerlanka.mixora.LocalPlayerConnection
 import com.pokerlanka.mixora.LocalSyncUtils
 import com.pokerlanka.mixora.R
@@ -134,10 +135,11 @@ import com.pokerlanka.mixora.playback.queues.YouTubeAlbumRadio
 import com.pokerlanka.mixora.playback.queues.YouTubeQueue
 import com.pokerlanka.mixora.ui.component.AlbumGridItem
 import com.pokerlanka.mixora.ui.component.ArtistGridItem
-import com.pokerlanka.mixora.ui.component.ChipsRow
+import com.pokerlanka.mixora.ui.component.GenreChips
+import com.pokerlanka.mixora.ui.component.GenreLoadFailed
+import com.pokerlanka.mixora.ui.component.GenreSkeleton
 import com.pokerlanka.mixora.ui.component.HideOnScrollFAB
 import com.pokerlanka.mixora.ui.component.HomeGreeting
-import com.pokerlanka.mixora.ui.component.HomeNowPlayingCard
 import com.pokerlanka.mixora.ui.component.LocalBottomSheetPageState
 import com.pokerlanka.mixora.ui.component.LocalMenuState
 import com.pokerlanka.mixora.ui.component.NavigationTitle
@@ -166,6 +168,7 @@ import com.pokerlanka.mixora.utils.makeTimeString
 import com.pokerlanka.mixora.utils.rememberEnumPreference
 import com.pokerlanka.mixora.utils.rememberPreference
 import com.pokerlanka.mixora.viewmodels.CommunityPlaylistItem
+import com.pokerlanka.mixora.viewmodels.GenreLoad
 import com.pokerlanka.mixora.viewmodels.HomeViewModel
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
@@ -656,6 +659,7 @@ fun HomeScreen(
     val speedDialItems by viewModel.speedDialItems.collectAsStateWithLifecycle()
     val pinnedSpeedDialItems by viewModel.pinnedSpeedDialItems.collectAsStateWithLifecycle()
     val selectedChip by viewModel.selectedChip.collectAsStateWithLifecycle()
+    val genreLoad by viewModel.genreLoad.collectAsStateWithLifecycle()
 
     // Official podcast API data
     val savedPodcastShows by viewModel.savedPodcastShows.collectAsStateWithLifecycle()
@@ -730,7 +734,6 @@ fun HomeScreen(
     var randomizeJob by remember { mutableStateOf<kotlinx.coroutines.Job?>(null) }
 
     val lazylistState = rememberLazyListState()
-    val playerBottomSheetState = LocalPlayerBottomSheetState.current
 
     // The top bar is clear over the greeting and needs a ground once the page moves under it.
     val homeScrolled = LocalHomeScrolled.current
@@ -1003,6 +1006,7 @@ fun HomeScreen(
             similarRecommendations,
             homePage?.sections,
             explorePage?.moodAndGenres,
+            genreLoad,
         ) {
             val list = mutableListOf<HomeSection>()
             val chipActive = selectedChip != null
@@ -1025,7 +1029,7 @@ fun HomeScreen(
                 list.add(HomeSection.HomePageSection(i))
             }
 
-            if (explorePage?.moodAndGenres != null) list.add(HomeSection.MoodAndGenres)
+            if (explorePage?.moodAndGenres != null && genreLoad == GenreLoad.IDLE) list.add(HomeSection.MoodAndGenres)
 
             if (randomizeHomeOrder) {
                 list.sortedByDescending { section ->
@@ -1229,27 +1233,11 @@ fun HomeScreen(
                     }
                 }
 
-                mediaMetadata?.let { metadata ->
-                    item(key = "home_now_playing") {
-                        HomeNowPlayingCard(
-                            mediaMetadata = metadata,
-                            isPlaying = isPlaying,
-                            playerConnection = playerConnection,
-                            onOpenPlayer = { playerBottomSheetState?.expandSoft() },
-                        )
-                    }
-                }
-
                 item(key = "home_chips") {
-                    ChipsRow(
-                        chips = homePage?.chips?.map { it to it.title } ?: emptyList(),
-                        currentValue = selectedChip,
-                        onValueUpdate = {
-                            viewModel.toggleChip(it)
-                        },
-                        containerColor = MaterialTheme.colorScheme.surfaceContainerLowest.copy(alpha = 0.55f),
-                        chipHeight = 38.dp,
-                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.onSurface.copy(alpha = 0.10f)),
+                    GenreChips(
+                        chips = homePage?.chips.orEmpty(),
+                        selected = selectedChip,
+                        onClick = viewModel::toggleChip,
                     )
                 }
 
@@ -1273,6 +1261,27 @@ fun HomeScreen(
                                 }
                             }
                         }
+                    }
+                }
+
+                if (selectedChip != null && homePage?.sections.isNullOrEmpty()) {
+                    when (genreLoad) {
+                        GenreLoad.LOADING -> {
+                            item(key = "genre_skeleton") {
+                                GenreSkeleton(Modifier.genreArrival(this))
+                            }
+                        }
+
+                        GenreLoad.FAILED -> {
+                            item(key = "genre_load_failed") {
+                                GenreLoadFailed(
+                                    onRetry = viewModel::retryGenre,
+                                    modifier = Modifier.genreArrival(this),
+                                )
+                            }
+                        }
+
+                        GenreLoad.IDLE -> Unit
                     }
                 }
 
@@ -1373,6 +1382,7 @@ fun HomeScreen(
                         sectionData?.let {
                             item(key = "1_chip_section_title_${section.index}") {
                                 NavigationTitle(
+                                    modifier = Modifier.genreArrival(this),
                                     title = sectionData.title,
                                     label = sectionData.label,
                                     thumbnail =
@@ -1421,6 +1431,7 @@ fun HomeScreen(
 
                             item(key = "1_chip_section_list_${section.index}") {
                                 LazyRow(
+                                    modifier = Modifier.genreArrival(this),
                                     contentPadding =
                                         WindowInsets.systemBars
                                             .only(WindowInsetsSides.Horizontal)
@@ -2238,6 +2249,8 @@ fun HomeScreen(
                         }
 
                         is HomeSection.HomePageSection -> {
+                            // Each genre fades in on its own and keeps its own scroll positions.
+                            val genreKey = selectedChip?.title.orEmpty()
                             // Skip HomePageSection rendering when podcast chip is selected
                             // Podcast sections are handled separately with special UI
                             if (selectedChip?.title?.contains("Podcast", ignoreCase = true) == true) {
@@ -2253,8 +2266,9 @@ fun HomeScreen(
                                     sectionData.items.isNotEmpty() &&
                                         sectionData.items.all { it is SongItem }
 
-                                item(key = "home_section_title_${section.index}") {
+                                item(key = "home_section_title_${genreKey}_${section.index}") {
                                     NavigationTitle(
+                                        modifier = Modifier.genreArrival(this),
                                         title = sectionData.title,
                                         label = sectionData.label,
                                         thumbnail =
@@ -2322,7 +2336,7 @@ fun HomeScreen(
 
                                 if (isSongsOnlySection) {
                                     // Render songs as a horizontal scrollable list (like Quick picks in YouTube Music)
-                                    item(key = "home_section_list_${section.index}") {
+                                    item(key = "home_section_list_${genreKey}_${section.index}") {
                                         LazyHorizontalGrid(
                                             state = remember("section_${section.index}_grid") { LazyGridState() },
                                             rows = GridCells.Fixed(4),
@@ -2332,6 +2346,7 @@ fun HomeScreen(
                                                     .asPaddingValues(),
                                             modifier =
                                                 Modifier
+                                                    .genreArrival(this)
                                                     .fillMaxWidth()
                                                     .height(ListItemHeight * 4),
                                         ) {
@@ -2396,8 +2411,9 @@ fun HomeScreen(
                                     }
                                 } else {
                                     // Render mixed content as horizontal grid items (albums, playlists, artists, etc.)
-                                    item(key = "home_section_list_${section.index}") {
+                                    item(key = "home_section_list_${genreKey}_${section.index}") {
                                         LazyRow(
+                                            modifier = Modifier.genreArrival(this),
                                             contentPadding =
                                                 WindowInsets.systemBars
                                                     .only(WindowInsetsSides.Horizontal)
@@ -2459,7 +2475,7 @@ fun HomeScreen(
                 }
 
                 // Only show shimmer during initial loading, not for pagination
-                if (isLoading && homePage?.sections.isNullOrEmpty()) {
+                if (isLoading && selectedChip == null && homePage?.sections.isNullOrEmpty()) {
                     item(key = "loading_shimmer") {
                         ShimmerHost(
                         ) {
@@ -2588,3 +2604,13 @@ fun HomeScreen(
         }
     }
 }
+
+/** Fades the shelves of a genre in, and out again, without sliding the ones that stay. */
+private fun Modifier.genreArrival(scope: LazyItemScope): Modifier =
+    with(scope) {
+        this@genreArrival.animateItem(
+            fadeInSpec = tween(durationMillis = 260),
+            placementSpec = null,
+            fadeOutSpec = tween(durationMillis = 120),
+        )
+    }
