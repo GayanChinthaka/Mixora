@@ -163,59 +163,19 @@ fun LibraryMixScreen(
 
     val topSize by viewModel.topValue.collectAsStateWithLifecycle(initialValue = 50)
     val likedPlaylist =
-        Playlist(
-            playlist =
-                PlaylistEntity(
-                    id = UUID.randomUUID().toString(),
-                    name = stringResource(R.string.liked),
-                ),
-            songCount = 0,
-            songThumbnails = emptyList(),
-        )
+        rememberAutoPlaylist(stringResource(R.string.liked))
 
     val downloadPlaylist =
-        Playlist(
-            playlist =
-                PlaylistEntity(
-                    id = UUID.randomUUID().toString(),
-                    name = stringResource(R.string.offline),
-                ),
-            songCount = 0,
-            songThumbnails = emptyList(),
-        )
+        rememberAutoPlaylist(stringResource(R.string.offline))
 
     val topPlaylist =
-        Playlist(
-            playlist =
-                PlaylistEntity(
-                    id = UUID.randomUUID().toString(),
-                    name = stringResource(R.string.my_top) + " $topSize",
-                ),
-            songCount = 0,
-            songThumbnails = emptyList(),
-        )
+        rememberAutoPlaylist(stringResource(R.string.my_top) + " $topSize")
 
     val cachedPlaylist =
-        Playlist(
-            playlist =
-                PlaylistEntity(
-                    id = UUID.randomUUID().toString(),
-                    name = stringResource(R.string.cached_playlist),
-                ),
-            songCount = 0,
-            songThumbnails = emptyList(),
-        )
+        rememberAutoPlaylist(stringResource(R.string.cached_playlist))
 
     val uploadedPlaylist =
-        Playlist(
-            playlist =
-                PlaylistEntity(
-                    id = UUID.randomUUID().toString(),
-                    name = stringResource(R.string.uploaded_playlist),
-                ),
-            songCount = 0,
-            songThumbnails = emptyList(),
-        )
+        rememberAutoPlaylist(stringResource(R.string.uploaded_playlist))
 
     val (showLiked) = rememberPreference(ShowLikedPlaylistKey, true)
     val (showDownloaded) = rememberPreference(ShowDownloadedPlaylistKey, true)
@@ -226,15 +186,7 @@ fun LibraryMixScreen(
 
     val eventCount by LocalDatabase.current.eventCount().collectAsStateWithLifecycle(initialValue = 0)
     val historyPlaylist =
-        Playlist(
-            playlist =
-                PlaylistEntity(
-                    id = UUID.randomUUID().toString(),
-                    name = stringResource(R.string.history),
-                ),
-            songCount = eventCount,
-            songThumbnails = emptyList(),
-        )
+        rememberAutoPlaylist(stringResource(R.string.history), songCount = eventCount)
     
     val showLikedPlaylist = showLiked && matchesNormalizedQuery(normalizedQuery, likedPlaylist.playlist.name)
     val showDownloadedPlaylist =
@@ -251,17 +203,17 @@ fun LibraryMixScreen(
     val songs = viewModel.songs.collectAsStateWithLifecycle()
     val playlist = viewModel.playlists.collectAsStateWithLifecycle()
 
-    var allItems = albums.value + artist.value + playlist.value
     val locale = LocalLocale.current.platformLocale
     val collator = remember(locale) {
         Collator.getInstance(locale).apply {
             strength = Collator.PRIMARY
         }
     }
-    allItems =
+    val allItems = remember(albums.value, artist.value, playlist.value, sortType, sortDescending, collator) {
+        val unsorted = albums.value + artist.value + playlist.value
         when (sortType) {
             MixSortType.CREATE_DATE -> {
-                allItems.sortedBy { item ->
+                unsorted.sortedBy { item ->
                     when (item) {
                         is Album -> item.album.bookmarkedAt
                         is Artist -> item.artist.bookmarkedAt
@@ -272,7 +224,7 @@ fun LibraryMixScreen(
             }
 
             MixSortType.NAME -> {
-                allItems.sortedWith(
+                unsorted.sortedWith(
                     compareBy(collator) { item ->
                         when (item) {
                             is Album -> item.album.title
@@ -285,7 +237,7 @@ fun LibraryMixScreen(
             }
 
             MixSortType.LAST_UPDATED -> {
-                allItems.sortedBy { item ->
+                unsorted.sortedBy { item ->
                     when (item) {
                         is Album -> item.album.lastUpdateTime
                         is Artist -> item.artist.lastUpdateTime
@@ -295,8 +247,12 @@ fun LibraryMixScreen(
                 }
             }
         }.reversed(sortDescending)
+    }
 
-    val searchableItems = if (normalizedQuery.isBlank()) allItems else allItems + songs.value
+    val searchableItems =
+        remember(allItems, songs.value, normalizedQuery.isBlank()) {
+            if (normalizedQuery.isBlank()) allItems else allItems + songs.value
+        }
 
     val filteredItems = remember(searchableItems, normalizedQuery, collator) {
         val matchedItems =
@@ -1127,6 +1083,22 @@ fun LibraryMixScreen(
                 Modifier
                     .align(Alignment.TopCenter)
                     .padding(LocalPlayerAwareWindowInsets.current.asPaddingValues()),
+        )
+    }
+}
+
+// Kept between recompositions, so the cards of these playlists are not redrawn each time.
+@Composable
+private fun rememberAutoPlaylist(
+    name: String,
+    songCount: Int = 0,
+): Playlist {
+    val id = rememberSaveable { UUID.randomUUID().toString() }
+    return remember(id, name, songCount) {
+        Playlist(
+            playlist = PlaylistEntity(id = id, name = name),
+            songCount = songCount,
+            songThumbnails = emptyList(),
         )
     }
 }

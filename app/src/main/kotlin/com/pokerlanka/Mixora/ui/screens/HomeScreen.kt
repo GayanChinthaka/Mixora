@@ -105,7 +105,9 @@ import com.pokerlanka.innertube.models.YTItem
 import com.pokerlanka.innertube.utils.completed
 import com.pokerlanka.innertube.utils.parseCookieString
 import com.pokerlanka.mixora.LocalDatabase
+import com.pokerlanka.mixora.LocalHomeScrolled
 import com.pokerlanka.mixora.LocalPlayerAwareWindowInsets
+import com.pokerlanka.mixora.LocalPlayerBottomSheetState
 import com.pokerlanka.mixora.LocalPlayerConnection
 import com.pokerlanka.mixora.LocalSyncUtils
 import com.pokerlanka.mixora.R
@@ -134,6 +136,8 @@ import com.pokerlanka.mixora.ui.component.AlbumGridItem
 import com.pokerlanka.mixora.ui.component.ArtistGridItem
 import com.pokerlanka.mixora.ui.component.ChipsRow
 import com.pokerlanka.mixora.ui.component.HideOnScrollFAB
+import com.pokerlanka.mixora.ui.component.HomeGreeting
+import com.pokerlanka.mixora.ui.component.HomeNowPlayingCard
 import com.pokerlanka.mixora.ui.component.LocalBottomSheetPageState
 import com.pokerlanka.mixora.ui.component.LocalMenuState
 import com.pokerlanka.mixora.ui.component.NavigationTitle
@@ -143,6 +147,7 @@ import com.pokerlanka.mixora.ui.component.SongListItem
 import com.pokerlanka.mixora.ui.component.SpeedDialGridItem
 import com.pokerlanka.mixora.ui.component.YouTubeGridItem
 import com.pokerlanka.mixora.ui.component.YouTubeListItem
+import com.pokerlanka.mixora.ui.component.auroraBackground
 import com.pokerlanka.mixora.ui.component.shimmer.GridItemPlaceHolder
 import com.pokerlanka.mixora.ui.component.shimmer.ShimmerHost
 import com.pokerlanka.mixora.ui.component.shimmer.TextPlaceholder
@@ -725,6 +730,16 @@ fun HomeScreen(
     var randomizeJob by remember { mutableStateOf<kotlinx.coroutines.Job?>(null) }
 
     val lazylistState = rememberLazyListState()
+    val playerBottomSheetState = LocalPlayerBottomSheetState.current
+
+    // The top bar is clear over the greeting and needs a ground once the page moves under it.
+    val homeScrolled = LocalHomeScrolled.current
+    LaunchedEffect(lazylistState, homeScrolled) {
+        snapshotFlow {
+            lazylistState.firstVisibleItemIndex > 0 || lazylistState.firstVisibleItemScrollOffset > 0
+        }.collect { homeScrolled.value = it }
+    }
+
     val currentGridHeight = SmallGridThumbnailHeight
     val backStackEntry by navController.currentBackStackEntryAsState()
     val scrollToTop =
@@ -1096,6 +1111,7 @@ fun HomeScreen(
     }
 
     PullToRefreshBox(
+        modifier = Modifier.auroraBackground(),
         state = pullRefreshState,
         isRefreshing = isRefreshing,
         onRefresh = viewModel::refresh,
@@ -1139,14 +1155,8 @@ fun HomeScreen(
                 state = lazylistState,
                 contentPadding = LocalPlayerAwareWindowInsets.current.asPaddingValues(),
             ) {
-                item {
-                    ChipsRow(
-                        chips = homePage?.chips?.map { it to it.title } ?: emptyList(),
-                        currentValue = selectedChip,
-                        onValueUpdate = {
-                            viewModel.toggleChip(it)
-                        },
-                    )
+                item(key = "home_greeting") {
+                    HomeGreeting()
                 }
 
                 if (isIncognito) {
@@ -1217,6 +1227,30 @@ fun HomeScreen(
                             }
                         }
                     }
+                }
+
+                mediaMetadata?.let { metadata ->
+                    item(key = "home_now_playing") {
+                        HomeNowPlayingCard(
+                            mediaMetadata = metadata,
+                            isPlaying = isPlaying,
+                            playerConnection = playerConnection,
+                            onOpenPlayer = { playerBottomSheetState?.expandSoft() },
+                        )
+                    }
+                }
+
+                item(key = "home_chips") {
+                    ChipsRow(
+                        chips = homePage?.chips?.map { it to it.title } ?: emptyList(),
+                        currentValue = selectedChip,
+                        onValueUpdate = {
+                            viewModel.toggleChip(it)
+                        },
+                        containerColor = MaterialTheme.colorScheme.surfaceContainerLowest.copy(alpha = 0.55f),
+                        chipHeight = 38.dp,
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.onSurface.copy(alpha = 0.10f)),
+                    )
                 }
 
                 if (isLoading && homePage?.chips.isNullOrEmpty()) {

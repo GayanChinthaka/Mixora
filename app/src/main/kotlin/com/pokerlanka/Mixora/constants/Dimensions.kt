@@ -28,7 +28,7 @@ val ListItemHeight = 64.dp
 val SuggestionItemHeight = 56.dp
 val ListThumbnailSize = 48.dp
 val SmallGridThumbnailHeight = 104.dp
-val ThumbnailCornerRadius = 3.dp
+val ThumbnailCornerRadius = 12.dp
 
 val PlayerHorizontalPadding = 32.dp
 

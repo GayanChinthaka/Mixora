@@ -10,6 +10,11 @@
     <string name="trending">Trending</string>
     <string name="parsed_from_link">Parsed from link</string>
 
+    <string name="good_morning">Good morning</string>
+    <string name="good_afternoon">Good afternoon</string>
+    <string name="good_evening">Good evening</string>
+    <string name="good_night">Good night</string>
+
     <string name="weeks">Weeks</string>
     <string name="months">Months</string>
     <string name="years">Years</string>

@@ -23,11 +23,15 @@ import android.view.WindowManager
 import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
+import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Box
@@ -37,10 +41,8 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.add
-import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.only
@@ -548,7 +550,6 @@ class MainActivity : ComponentActivity() {
                 val cutoutInsets = WindowInsets.displayCutout
                 val windowsInsets = WindowInsets.systemBars
                 val bottomInset = with(density) { windowsInsets.getBottom(density).toDp() }
-                val bottomInsetDp = WindowInsets.systemBars.asPaddingValues().calculateBottomPadding()
 
                 val navController = rememberNavController()
 
@@ -556,15 +557,16 @@ class MainActivity : ComponentActivity() {
                 val (previousTab, setPreviousTab) = rememberSaveable { mutableStateOf("home") }
 
                 val navigationItems = Screens.MainScreens
-                val routeIndexMap = remember(navigationItems) {
-                    navigationItems.mapIndexed { i, s -> s.route to i }.toMap()
+                // As the phone's bar shows them: search sits apart, after the other tabs.
+                val tabOrder = remember(navigationItems) {
+                    navigationItems.sortedBy { it == Screens.Search }.map { it.route }
                 }
                 val navTransitions =
-                    remember(routeIndexMap) {
+                    remember(tabOrder) {
                         val powerManager = getSystemService(android.os.PowerManager::class.java)
                         val activityManager = getSystemService(android.app.ActivityManager::class.java)
                         NavTransitions(
-                            tabRoutes = routeIndexMap.keys,
+                            tabOrder = tabOrder,
                             reducedMotion = {
                                 powerManager?.isPowerSaveMode == true || activityManager?.isLowRamDevice == true
                             },
@@ -824,14 +826,14 @@ class MainActivity : ComponentActivity() {
                 val currentTitleRes =
                     remember(navBackStackEntry) {
                         when (navBackStackEntry?.destination?.route) {
-                            Screens.Home.route -> R.string.home
+                            Screens.Home.route -> R.string.app_name
                             Screens.Search.route -> R.string.search
                             Screens.Library.route -> R.string.filter_library
                             else -> null
                         }
                     }
 
-                val baseBg = if (pureBlack) Color.Black else MaterialTheme.colorScheme.surfaceContainer
+                val homeScrolled = remember { mutableStateOf(false) }
 
                 CompositionLocalProvider(
                     LocalDatabase provides database,
@@ -843,6 +845,7 @@ class MainActivity : ComponentActivity() {
                     LocalShimmerTheme provides ShimmerTheme,
                     LocalSyncUtils provides syncUtils,
                     LocalPlayerBottomSheetState provides playerBottomSheetState,
+                    LocalHomeScrolled provides homeScrolled,
                 ) {
                     Scaffold(
                         snackbarHost = { SnackbarHost(snackbarHostState) },
@@ -855,33 +858,68 @@ class MainActivity : ComponentActivity() {
                                 Row {
                                     val isIncognito by rememberPreference(IncognitoModeKey, defaultValue = false)
                                     val isHomeScreen = navBackStackEntry?.destination?.route == Screens.Home.route
+                                    val topBarColor =
+                                        when {
+                                            // Home lights its own background, which shows through until the page scrolls.
+                                            isHomeScreen ->
+                                                MaterialTheme.colorScheme.surface.copy(
+                                                    alpha = if (homeScrolled.value) 0.96f else 0f,
+                                                )
+                                            pureBlack -> Color.Black
+                                            else -> MaterialTheme.colorScheme.surfaceContainer
+                                        }
 
                                     TopAppBar(
                                         title = {
-                                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                                Text(
-                                                    text = currentTitleRes?.let { stringResource(it) } ?: "",
-                                                    style = MaterialTheme.typography.titleLarge,
-                                                )
-                                                if (isIncognito && isHomeScreen) {
-                                                    Spacer(modifier = Modifier.width(8.dp))
-                                                    Surface(
-                                                        shape = RoundedCornerShape(6.dp),
-                                                        color = MaterialTheme.colorScheme.primary.copy(alpha = 0.2f),
-                                                    ) {
-                                                        Text(
-                                                            text = stringResource(R.string.incognito_mode),
-                                                            style = MaterialTheme.typography.labelSmall,
-                                                            color = MaterialTheme.colorScheme.primary,
-                                                            fontWeight = androidx.compose.ui.text.font.FontWeight.Bold,
-                                                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
+                                            AnimatedContent(
+                                                targetState = currentTitleRes,
+                                                transitionSpec = {
+                                                    (fadeIn(tween(180, delayMillis = 40)) + slideInVertically(tween(220)) { it / 4 })
+                                                        .togetherWith(fadeOut(tween(90)))
+                                                        .using(null)
+                                                },
+                                                contentAlignment = Alignment.CenterStart,
+                                                label = "topBarTitle",
+                                            ) { titleRes ->
+                                                val isHomeTitle = titleRes == R.string.app_name
+                                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                                    if (isHomeTitle) {
+                                                        Image(
+                                                            painter = painterResource(R.drawable.app_logo),
+                                                            contentDescription = null,
+                                                            modifier = Modifier.size(32.dp),
                                                         )
+                                                        Spacer(modifier = Modifier.width(10.dp))
+                                                    }
+                                                    Text(
+                                                        text = titleRes?.let { stringResource(it) } ?: "",
+                                                        style = MaterialTheme.typography.titleLarge,
+                                                        fontWeight = if (isHomeTitle) androidx.compose.ui.text.font.FontWeight.Bold else null,
+                                                    )
+                                                    if (isIncognito && isHomeTitle) {
+                                                        Spacer(modifier = Modifier.width(8.dp))
+                                                        Surface(
+                                                            shape = RoundedCornerShape(6.dp),
+                                                            color = MaterialTheme.colorScheme.primary.copy(alpha = 0.2f),
+                                                        ) {
+                                                            Text(
+                                                                text = stringResource(R.string.incognito_mode),
+                                                                style = MaterialTheme.typography.labelSmall,
+                                                                color = MaterialTheme.colorScheme.primary,
+                                                                fontWeight = androidx.compose.ui.text.font.FontWeight.Bold,
+                                                                modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
+                                                            )
+                                                        }
                                                     }
                                                 }
                                             }
                                         },
                                         actions = {
-                                            if (isHomeScreen) {
+                                            AnimatedVisibility(
+                                                visible = isHomeScreen,
+                                                enter = fadeIn(tween(180)),
+                                                exit = fadeOut(tween(90)),
+                                            ) {
                                                 IconButton(
                                                     onClick = {
                                                         val newState = !isIncognito
@@ -946,8 +984,8 @@ class MainActivity : ComponentActivity() {
                                         scrollBehavior = topAppBarScrollBehavior,
                                         colors =
                                             TopAppBarDefaults.topAppBarColors(
-                                                containerColor = if (pureBlack) Color.Black else MaterialTheme.colorScheme.surfaceContainer,
-                                                scrolledContainerColor = if (pureBlack) Color.Black else MaterialTheme.colorScheme.surfaceContainer,
+                                                containerColor = topBarColor,
+                                                scrolledContainerColor = topBarColor,
                                                 titleContentColor = MaterialTheme.colorScheme.onSurface,
                                                 actionIconContentColor = MaterialTheme.colorScheme.onSurfaceVariant,
                                                 navigationIconContentColor = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -1045,12 +1083,11 @@ class MainActivity : ComponentActivity() {
                                             navigationItems = navigationItems,
                                             currentRoute = currentRoute,
                                             onItemClick = onNavItemClick,
-                                            pureBlack = pureBlack,
                                             onSearchLongClick = onSearchLongClick,
                                             modifier =
                                                 Modifier
                                                     .align(Alignment.BottomCenter)
-                                                    .height(bottomInset + navPadding)
+                                                    .height(navBarTotalHeight)
                                                     // Use graphicsLayer instead of offset to avoid recomposition
                                                     // graphicsLayer runs during draw phase, not composition phase
                                                     .graphicsLayer {
@@ -1071,24 +1108,6 @@ class MainActivity : ComponentActivity() {
                                                     },
                                         )
                                     }
-
-                                    Box(
-                                        modifier =
-                                            Modifier
-                                                .fillMaxWidth()
-                                                .align(Alignment.BottomCenter)
-                                                .height(bottomInsetDp)
-                                                // Use graphicsLayer for background color changes
-                                                .graphicsLayer {
-                                                    val progress = playerBottomSheetState.progress
-                                                    alpha =
-                                                        if (progress > 0f || !shouldShowNavigationBar || showRail) {
-                                                            0f
-                                                        } else {
-                                                            1f
-                                                        }
-                                                }.background(baseBg),
-                                    )
                                 }
                         },
                         modifier =
@@ -1406,3 +1425,6 @@ val LocalDownloadUtil = staticCompositionLocalOf<DownloadUtil> { error("No Downl
 val LocalSyncUtils = staticCompositionLocalOf<SyncUtils> { error("No SyncUtils provided") }
 val LocalIsPlayerExpanded = compositionLocalOf { false }
 val LocalPlayerBottomSheetState = staticCompositionLocalOf<BottomSheetState?> { null }
+
+/** Set by the Home screen: true once its content has moved under the top bar. */
+val LocalHomeScrolled = staticCompositionLocalOf<MutableState<Boolean>> { error("No LocalHomeScrolled provided") }

@@ -109,6 +109,7 @@ import kotlin.math.absoluteValue
 import kotlin.math.roundToInt
 import com.pokerlanka.mixora.ui.component.Icon as MIcon
 import com.pokerlanka.mixora.ui.component.LocalMenuState
+import com.pokerlanka.mixora.ui.component.frostedSurface
 import com.pokerlanka.mixora.ui.menu.AddToPlaylistDialog
 
 /**
@@ -213,7 +214,6 @@ private fun NewMiniPlayer(
         }
 
     // Colors
-    val backgroundColor = MaterialTheme.colorScheme.surfaceContainer
     val primaryColor = MaterialTheme.colorScheme.primary
     val outlineColor = MaterialTheme.colorScheme.outline
     val onSurfaceColor = MaterialTheme.colorScheme.onSurface
@@ -258,9 +258,7 @@ private fun NewMiniPlayer(
                     .then(if (isTabletLandscape) Modifier.width(500.dp).align(Alignment.Center) else Modifier.fillMaxWidth())
                     .height(64.dp)
                     .offset { IntOffset(offsetXAnimatable.value.roundToInt(), 0) }
-                    .clip(RoundedCornerShape(32.dp))
-                    .background(color = backgroundColor)
-                    .border(1.dp, outlineColor.copy(alpha = 0.3f), RoundedCornerShape(32.dp))
+                    .frostedSurface(RoundedCornerShape(32.dp), elevation = 6.dp)
                     .clickable(
                         interactionSource = interactionSource,
                         indication = LocalIndication.current,
