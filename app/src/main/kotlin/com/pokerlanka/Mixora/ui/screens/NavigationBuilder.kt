@@ -9,7 +9,6 @@ package com.pokerlanka.mixora.ui.screens
 import android.app.Activity
 import androidx.compose.animation.AnimatedContentScope
 import androidx.compose.foundation.background
-import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -17,8 +16,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.TopAppBarScrollBehavior
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.navigation.NamedNavArgument
 import androidx.navigation.NavBackStackEntry
@@ -28,8 +25,6 @@ import androidx.navigation.NavType
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.dialog
 import androidx.navigation.navArgument
-import com.pokerlanka.mixora.constants.DarkModeKey
-import com.pokerlanka.mixora.constants.PureBlackKey
 import com.pokerlanka.mixora.ui.screens.artist.ArtistAlbumsScreen
 import com.pokerlanka.mixora.ui.screens.artist.ArtistItemsScreen
 import com.pokerlanka.mixora.ui.screens.artist.ArtistScreen
@@ -54,7 +49,6 @@ import com.pokerlanka.mixora.ui.screens.settings.AndroidAutoSettings
 import com.pokerlanka.mixora.ui.screens.settings.AppearanceSettings
 import com.pokerlanka.mixora.ui.screens.settings.BackupAndRestore
 import com.pokerlanka.mixora.ui.screens.settings.ContentSettings
-import com.pokerlanka.mixora.ui.screens.settings.DarkMode
 import com.pokerlanka.mixora.ui.screens.settings.GestureSettings
 import com.pokerlanka.mixora.ui.screens.settings.LyricsSettings
 import com.pokerlanka.mixora.ui.screens.settings.PalettePickerScreen
@@ -65,9 +59,6 @@ import com.pokerlanka.mixora.ui.screens.settings.StorageSettings
 import com.pokerlanka.mixora.ui.screens.settings.StreamSourcesSettings
 import com.pokerlanka.mixora.ui.screens.settings.ThemeScreen
 import com.pokerlanka.mixora.ui.screens.settings.UpdateScreen
-
-import com.pokerlanka.mixora.utils.rememberEnumPreference
-import com.pokerlanka.mixora.utils.rememberPreference
 
 @OptIn(ExperimentalMaterial3Api::class)
 fun NavGraphBuilder.navigationBuilder(
@@ -82,19 +73,7 @@ fun NavGraphBuilder.navigationBuilder(
     }
 
     page(Screens.Search.route) { backStackEntry ->
-        val pureBlackEnabled by rememberPreference(PureBlackKey, defaultValue = false)
-        val darkTheme by rememberEnumPreference(DarkModeKey, defaultValue = DarkMode.AUTO)
-        val isSystemInDarkTheme = isSystemInDarkTheme()
-        val useDarkTheme =
-            remember(darkTheme, isSystemInDarkTheme) {
-                if (darkTheme == DarkMode.AUTO) isSystemInDarkTheme else darkTheme == DarkMode.ON
-            }
-        val pureBlack =
-            remember(pureBlackEnabled, useDarkTheme) {
-                pureBlackEnabled && useDarkTheme
-            }
         SearchScreen(
-            pureBlack = pureBlack,
             savedStateHandle = backStackEntry.savedStateHandle
         )
     }

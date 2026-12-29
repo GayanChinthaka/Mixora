@@ -7,7 +7,6 @@
 package com.pokerlanka.mixora.ui.screens.search
 
 import androidx.compose.foundation.ExperimentalFoundationApi
-import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Box
@@ -43,7 +42,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
@@ -62,16 +60,20 @@ import com.pokerlanka.innertube.models.PlaylistItem
 import com.pokerlanka.innertube.models.PodcastItem
 import com.pokerlanka.innertube.models.SongItem
 import com.pokerlanka.mixora.LocalDatabase
+import com.pokerlanka.mixora.LocalPlayerAwareWindowInsets
 import com.pokerlanka.mixora.LocalPlayerConnection
 import com.pokerlanka.mixora.R
 import com.pokerlanka.mixora.constants.AutoRadioQueueKey
 import com.pokerlanka.mixora.constants.SuggestionItemHeight
+import com.pokerlanka.mixora.db.entities.Song
 import com.pokerlanka.mixora.extensions.toMediaItem
 import com.pokerlanka.mixora.models.toMediaMetadata
 import com.pokerlanka.mixora.playback.queues.ListQueue
 import com.pokerlanka.mixora.playback.queues.YouTubeQueue
 import com.pokerlanka.mixora.ui.component.LocalMenuState
+import com.pokerlanka.mixora.ui.component.SongListItem
 import com.pokerlanka.mixora.ui.component.YouTubeListItem
+import com.pokerlanka.mixora.ui.menu.SongMenu
 import com.pokerlanka.mixora.ui.menu.YouTubeAlbumMenu
 import com.pokerlanka.mixora.ui.menu.YouTubeArtistMenu
 import com.pokerlanka.mixora.ui.menu.YouTubePlaylistMenu
@@ -90,7 +92,6 @@ fun OnlineSearchScreen(
     onQueryChange: (TextFieldValue) -> Unit,
     onSearch: (String) -> Unit,
     onDismiss: () -> Unit,
-    pureBlack: Boolean,
     viewModel: OnlineSearchSuggestionViewModel = hiltViewModel(),
 ) {
     val navController = LocalNavController.current
@@ -118,19 +119,54 @@ fun OnlineSearchScreen(
             }
     }
 
+    // Opened over the results, the bar already has words in it: skip the delay for those, or the
+    // start of the search page would flash first.
+    LaunchedEffect(Unit) {
+        viewModel.query.value = query
+    }
+
     LaunchedEffect(query) {
         snapshotFlow { query }.debounce(300L).collectLatest {
             viewModel.query.value = it
         }
     }
 
+    val playSong: (Song) -> Unit = { song ->
+        keyboardController?.hide()
+        if (song.id == mediaMetadata?.id) {
+            playerConnection.togglePlayPause()
+        } else {
+            playerConnection.playQueue(
+                if (autoRadioQueue) {
+                    YouTubeQueue.radio(song.toMediaMetadata())
+                } else {
+                    ListQueue(
+                        title = song.title,
+                        items = listOf(song.toMediaItem()),
+                    )
+                },
+            )
+            onDismiss()
+        }
+    }
+
+    val showSongMenu: (Song) -> Unit = { song ->
+        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+        menuState.show {
+            SongMenu(
+                originalSong = song,
+                onDismiss = {
+                    menuState.dismiss()
+                    onDismiss()
+                },
+            )
+        }
+    }
+
     LazyColumn(
         state = lazyListState,
-        contentPadding = WindowInsets.systemBars.only(WindowInsetsSides.Bottom).asPaddingValues(),
-        modifier =
-            Modifier
-                .fillMaxSize()
-                .background(if (pureBlack) Color.Black else MaterialTheme.colorScheme.background),
+        contentPadding = LocalPlayerAwareWindowInsets.current.only(WindowInsetsSides.Bottom).asPaddingValues(),
+        modifier = Modifier.fillMaxSize(),
     ) {
         // Show parsed URL item at the top if present
         if (viewState.isUrlQuery && viewState.parsedUrlItem != null) {
@@ -361,12 +397,88 @@ fun OnlineSearchScreen(
                                         }
                                     }
                                 },
-                            ).background(if (pureBlack) Color.Black else MaterialTheme.colorScheme.surface)
-                            .animateItem(),
+                            ).animateItem(),
                 )
             }
 
             item(key = "parsed_url_divider") {
+                HorizontalDivider(
+                    modifier =
+                        Modifier
+                            .padding(vertical = 8.dp)
+                            .animateItem(),
+                )
+            }
+        }
+
+        if (viewState.isStart) {
+            if (viewState.recentSongs.isNotEmpty()) {
+                item(key = "play_it_again") {
+                    PlayItAgainPane(
+                        songs = viewState.recentSongs,
+                        activeSongId = mediaMetadata?.id,
+                        onSongClick = playSong,
+                        onSongLongClick = showSongMenu,
+                        modifier = Modifier.animateItem(),
+                    )
+                }
+            }
+
+            if (viewState.history.isNotEmpty()) {
+                item(key = "recent_searches") {
+                    RecentSearchesPane(
+                        history = viewState.history,
+                        onSearch = {
+                            onSearch(it)
+                            onDismiss()
+                        },
+                        onFillTextField = { onQueryChange(TextFieldValue(it, TextRange(it.length))) },
+                        onDelete = { history -> database.query { delete(history) } },
+                        onClear = { database.query { clearSearchHistory() } },
+                        modifier = Modifier.animateItem(),
+                    )
+                }
+            }
+
+            return@LazyColumn
+        }
+
+        if (viewState.librarySongs.isNotEmpty()) {
+            item(key = "library_header") {
+                Text(
+                    text = stringResource(R.string.from_your_library),
+                    style = MaterialTheme.typography.labelLarge,
+                    color = MaterialTheme.colorScheme.primary,
+                    modifier =
+                        Modifier
+                            .padding(horizontal = 16.dp, vertical = 8.dp)
+                            .animateItem(),
+                )
+            }
+
+            items(viewState.librarySongs, key = { "library_${it.id}" }) { song ->
+                SongListItem(
+                    song = song,
+                    isActive = mediaMetadata?.id == song.id,
+                    isPlaying = isPlaying,
+                    trailingContent = {
+                        IconButton(onClick = { showSongMenu(song) }) {
+                            Icon(
+                                painter = painterResource(R.drawable.more_vert),
+                                contentDescription = null,
+                            )
+                        }
+                    },
+                    modifier =
+                        Modifier
+                            .combinedClickable(
+                                onClick = { playSong(song) },
+                                onLongClick = { showSongMenu(song) },
+                            ).animateItem(),
+                )
+            }
+
+            item(key = "library_divider") {
                 HorizontalDivider(
                     modifier =
                         Modifier
@@ -393,7 +505,6 @@ fun OnlineSearchScreen(
                     onQueryChange(TextFieldValue(history.query, TextRange(history.query.length)))
                 },
                 modifier = Modifier.animateItem(),
-                pureBlack = pureBlack,
             )
         }
 
@@ -409,7 +520,6 @@ fun OnlineSearchScreen(
                     onQueryChange(TextFieldValue(query, TextRange(query.length)))
                 },
                 modifier = Modifier.animateItem(),
-                pureBlack = pureBlack,
             )
         }
 
@@ -634,8 +744,7 @@ fun OnlineSearchScreen(
                                     }
                                 }
                             },
-                        ).background(if (pureBlack) Color.Black else MaterialTheme.colorScheme.surface)
-                        .animateItem(),
+                        ).animateItem(),
             )
         }
     }
@@ -649,7 +758,6 @@ fun SuggestionItem(
     onClick: () -> Unit,
     onDelete: () -> Unit = {},
     onFillTextField: () -> Unit,
-    pureBlack: Boolean,
 ) {
     Row(
         verticalAlignment = Alignment.CenterVertically,
@@ -657,7 +765,6 @@ fun SuggestionItem(
             modifier
                 .fillMaxWidth()
                 .height(SuggestionItemHeight)
-                .background(if (pureBlack) Color.Black else MaterialTheme.colorScheme.surface)
                 .clickable(onClick = onClick)
                 .windowInsetsPadding(WindowInsets.systemBars.only(WindowInsetsSides.Horizontal)),
     ) {

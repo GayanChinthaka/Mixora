@@ -393,10 +393,12 @@
     <!-- Music Recognition -->
     <string name="recognize_music">Recognize music</string>
     <string name="tap_to_recognize">Tap to recognize</string>
+    <string name="recognize_hint">Hold your phone near the music</string>
     <string name="listening">Listening…</string>
     <string name="processing">Processing…</string>
     <string name="no_match_found">No match found</string>
     <string name="recognition_error">Recognition error</string>
+    <string name="recognition_no_connection">Couldn\'t reach the recognition service. Check your connection and try again.</string>
     <string name="try_again">Try again</string>
     <string name="recognition_history">Recognition history</string>
     <string name="clear_recognition_history">Clear recognition history</string>
@@ -641,6 +643,11 @@
     <string name="could_not_fetch_updates">Could not fetch updates</string>
     <string name="download_update">Download Update</string>
     <string name="auto_check_updates_desc">Periodically check for updates and notify when a new version is available</string>
+
+    <!-- Search -->
+    <string name="play_it_again">Play it again</string>
+    <string name="recent_searches">Recent searches</string>
+    <string name="from_your_library">From your library</string>
 
     <!-- Player, Cache, Selection & Backup -->
     <string name="cache_songs">Cache Songs</string>

@@ -8,12 +8,13 @@ package com.pokerlanka.mixora.ui.screens.recognition
 
 import android.Manifest
 import android.content.pm.PackageManager
+import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.annotation.DrawableRes
 import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.Crossfade
 import androidx.compose.animation.core.LinearEasing
-import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
@@ -23,41 +24,43 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
 import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
-import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -66,31 +69,52 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.scale
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation.NavController
 import coil3.compose.AsyncImage
 import com.pokerlanka.mixora.LocalDatabase
+import com.pokerlanka.mixora.LocalPlayerAwareWindowInsets
+import com.pokerlanka.mixora.LocalPlayerConnection
 import com.pokerlanka.mixora.R
+import com.pokerlanka.mixora.constants.AutoRadioQueueKey
+import com.pokerlanka.mixora.constants.HideVideoSongsKey
 import com.pokerlanka.mixora.db.entities.RecognitionHistory
+import com.pokerlanka.mixora.extensions.toMediaItem
+import com.pokerlanka.mixora.models.toMediaMetadata
+import com.pokerlanka.mixora.playback.queues.ListQueue
+import com.pokerlanka.mixora.playback.queues.YouTubeQueue
+import com.pokerlanka.mixora.recognition.RecognizedSongFinder
 import com.pokerlanka.mixora.ui.component.IconButton
+import com.pokerlanka.mixora.ui.component.auroraBackground
+import com.pokerlanka.mixora.ui.component.frostedSurface
 import com.pokerlanka.mixora.ui.utils.backToMain
 import com.pokerlanka.mixora.utils.SearchRoutes
+import com.pokerlanka.mixora.utils.rememberPreference
 import com.pokerlanka.shazamkit.models.RecognitionResult
 import com.pokerlanka.shazamkit.models.RecognitionStatus
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import java.time.LocalDateTime
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -102,6 +126,10 @@ fun RecognitionScreen(
     val context = LocalContext.current
     val database = LocalDatabase.current
     val coroutineScope = rememberCoroutineScope()
+    val playerConnection = LocalPlayerConnection.current
+    val autoRadioQueue by rememberPreference(AutoRadioQueueKey, defaultValue = true)
+    val hideVideoSongs by rememberPreference(HideVideoSongsKey, defaultValue = false)
+    var isFindingSong by remember { mutableStateOf(false) }
 
     // Only reset in Ready state: Listening/Processing belong to a running widget-service
     // recognition that must not be cancelled; Success/NoMatch/Error are results pending
@@ -133,25 +161,31 @@ fun RecognitionScreen(
         )
     }
 
+    var recognitionJob by remember { mutableStateOf<Job?>(null) }
+
+    fun launchRecognition() {
+        // A second tap while the page changes must not start a second recording.
+        if (recognitionJob?.isActive == true) return
+        recognitionJob =
+            coroutineScope.launch {
+                com.pokerlanka.mixora.recognition.MusicRecognitionService
+                    .recognize(context)
+            }
+    }
+
     val permissionLauncher =
         rememberLauncherForActivityResult(
             contract = ActivityResultContracts.RequestPermission(),
         ) { isGranted ->
             hasPermission = isGranted
             if (isGranted) {
-                coroutineScope.launch {
-                    com.pokerlanka.mixora.recognition.MusicRecognitionService
-                        .recognize(context)
-                }
+                launchRecognition()
             }
         }
 
     fun startRecognition() {
         if (hasPermission) {
-            coroutineScope.launch {
-                com.pokerlanka.mixora.recognition.MusicRecognitionService
-                    .recognize(context)
-            }
+            launchRecognition()
         } else {
             permissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
         }
@@ -167,8 +201,51 @@ fun RecognitionScreen(
     }
 
     fun resetToReady() {
-        com.pokerlanka.mixora.recognition.MusicRecognitionService
-            .reset()
+        coroutineScope.launch {
+            // Stop the recording first, or its result would show up after the cancel.
+            recognitionJob?.cancelAndJoin()
+            com.pokerlanka.mixora.recognition.MusicRecognitionService
+                .reset()
+        }
+    }
+
+    fun playOnApp(result: RecognitionResult) {
+        if (isFindingSong) return
+        isFindingSong = true
+        coroutineScope.launch {
+            try {
+                val found =
+                    withContext(Dispatchers.IO) {
+                        RecognizedSongFinder.find(result.title, result.artist, hideVideoSongs)
+                    }
+                val song = found.getOrNull()
+                when {
+                    found.isFailure -> {
+                        Toast.makeText(context, R.string.error_no_internet, Toast.LENGTH_SHORT).show()
+                    }
+
+                    song != null && playerConnection != null -> {
+                        playerConnection.playQueue(
+                            if (autoRadioQueue) {
+                                YouTubeQueue.radio(song.toMediaMetadata())
+                            } else {
+                                ListQueue(
+                                    title = song.title,
+                                    items = listOf(song.toMediaItem()),
+                                )
+                            },
+                        )
+                    }
+
+                    // Nothing is close enough to play without asking, so show what there is.
+                    else -> {
+                        navController.navigate(SearchRoutes.resultRoute("${result.title} ${result.artist}"))
+                    }
+                }
+            } finally {
+                isFindingSong = false
+            }
+        }
     }
 
     fun saveToHistory(result: RecognitionResult) {
@@ -200,6 +277,11 @@ fun RecognitionScreen(
     }
 
     Scaffold(
+        modifier = Modifier.auroraBackground(),
+        containerColor = Color.Transparent,
+        contentWindowInsets =
+            LocalPlayerAwareWindowInsets.current
+                .only(WindowInsetsSides.Bottom + WindowInsetsSides.Horizontal),
         topBar = {
             TopAppBar(
                 title = { Text(stringResource(R.string.recognize_music)) },
@@ -222,6 +304,7 @@ fun RecognitionScreen(
                         )
                     }
                 },
+                colors = TopAppBarDefaults.topAppBarColors(containerColor = Color.Transparent),
             )
         },
     ) { paddingValues ->
@@ -230,6 +313,7 @@ fun RecognitionScreen(
                 Modifier
                     .fillMaxSize()
                     .padding(paddingValues)
+                    .verticalScroll(rememberScrollState())
                     .padding(16.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.Center,
@@ -237,59 +321,78 @@ fun RecognitionScreen(
             AnimatedContent(
                 targetState = recognitionStatus,
                 transitionSpec = {
-                    (fadeIn() + scaleIn()).togetherWith(fadeOut() + scaleOut())
+                    (fadeIn(tween(300)) + scaleIn(tween(300), initialScale = 0.92f))
+                        .togetherWith(fadeOut(tween(200)) + scaleOut(tween(200), targetScale = 0.92f))
                 },
+                // Ready, listening and processing share one orb, which changes in place.
+                contentKey = { status ->
+                    when (status) {
+                        is RecognitionStatus.Ready,
+                        is RecognitionStatus.Listening,
+                        is RecognitionStatus.Processing,
+                        -> "orb"
+
+                        is RecognitionStatus.Success -> "success"
+
+                        is RecognitionStatus.NoMatch -> "no_match"
+
+                        is RecognitionStatus.Error -> "error"
+                    }
+                },
+                contentAlignment = Alignment.Center,
                 label = "recognition_content",
             ) { status ->
                 when (status) {
                     is RecognitionStatus.Ready -> {
-                        ReadyState(onStartRecognition = ::startRecognition)
+                        OrbState(
+                            phase = OrbPhase.READY,
+                            onStart = ::startRecognition,
+                            onCancel = ::resetToReady,
+                        )
                     }
 
                     is RecognitionStatus.Listening -> {
-                        ListeningState(
-                            onCancel = {
-                                com.pokerlanka.mixora.recognition.MusicRecognitionService
-                                    .reset()
-                            },
+                        OrbState(
+                            phase = OrbPhase.LISTENING,
+                            onStart = ::startRecognition,
+                            onCancel = ::resetToReady,
                         )
                     }
 
                     is RecognitionStatus.Processing -> {
-                        ProcessingState()
+                        OrbState(
+                            phase = OrbPhase.PROCESSING,
+                            onStart = ::startRecognition,
+                            onCancel = ::resetToReady,
+                        )
                     }
 
                     is RecognitionStatus.Success -> {
                         SuccessState(
                             result = status.result,
-                            onPlayOnApp = { result ->
-                                // Search for the track on YouTube Music
-                                val searchQuery = "${result.title} ${result.artist}"
-                                navController.navigate(SearchRoutes.resultRoute(searchQuery))
-                            },
-                            onTryAgain = {
-                                startRecognition()
-                            },
+                            isFindingSong = isFindingSong,
+                            onPlayOnApp = ::playOnApp,
+                            onTryAgain = ::startRecognition,
                             onClose = ::resetToReady,
                             onSaveToHistory = ::saveToHistory,
                         )
                     }
 
                     is RecognitionStatus.NoMatch -> {
-                        NoMatchState(
+                        FailedState(
+                            icon = R.drawable.music_note,
+                            title = stringResource(R.string.no_match_found),
                             message = status.message,
-                            onTryAgain = {
-                                startRecognition()
-                            },
+                            onTryAgain = ::startRecognition,
                         )
                     }
 
                     is RecognitionStatus.Error -> {
-                        ErrorState(
+                        FailedState(
+                            icon = R.drawable.error,
+                            title = stringResource(R.string.recognition_error),
                             message = status.message,
-                            onTryAgain = {
-                                startRecognition()
-                            },
+                            onTryAgain = ::startRecognition,
                         )
                     }
                 }
@@ -298,190 +401,232 @@ fun RecognitionScreen(
     }
 }
 
+private enum class OrbPhase { READY, LISTENING, PROCESSING }
+
+private val OrbAreaSize = 300.dp
+private val OrbSize = 160.dp
+
 @Composable
-private fun ReadyState(onStartRecognition: () -> Unit) {
+private fun OrbState(
+    phase: OrbPhase,
+    onStart: () -> Unit,
+    onCancel: () -> Unit,
+) {
     Column(
         horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(24.dp),
+        modifier = Modifier.fillMaxWidth(),
     ) {
         Box(
-            modifier =
-                Modifier
-                    .size(200.dp)
-                    .clip(CircleShape)
-                    .background(
-                        Brush.radialGradient(
-                            colors =
-                                listOf(
-                                    MaterialTheme.colorScheme.primary.copy(alpha = 0.3f),
-                                    MaterialTheme.colorScheme.primary.copy(alpha = 0.1f),
-                                    Color.Transparent,
-                                ),
-                        ),
-                    ).clickable { onStartRecognition() },
+            modifier = Modifier.size(OrbAreaSize),
             contentAlignment = Alignment.Center,
         ) {
-            Box(
-                modifier =
-                    Modifier
-                        .size(160.dp)
-                        .clip(CircleShape)
-                        .background(MaterialTheme.colorScheme.primary),
-                contentAlignment = Alignment.Center,
-            ) {
-                Icon(
-                    painter = painterResource(R.drawable.mic),
-                    contentDescription = null,
-                    modifier = Modifier.size(64.dp),
-                    tint = MaterialTheme.colorScheme.onPrimary,
-                )
+            Crossfade(
+                targetState = phase,
+                animationSpec = tween(400),
+                label = "orb_surroundings",
+            ) { shown ->
+                when (shown) {
+                    OrbPhase.READY -> StillRings()
+                    OrbPhase.LISTENING -> SoundWaves()
+                    OrbPhase.PROCESSING -> TurningArc()
+                }
             }
+
+            Orb(
+                phase = phase,
+                onClick = {
+                    when (phase) {
+                        OrbPhase.READY -> onStart()
+                        OrbPhase.LISTENING -> onCancel()
+                        OrbPhase.PROCESSING -> {}
+                    }
+                },
+            )
         }
 
+        Spacer(modifier = Modifier.height(16.dp))
+
         Text(
-            text = stringResource(R.string.tap_to_recognize),
-            style = MaterialTheme.typography.titleMedium,
+            text =
+                stringResource(
+                    when (phase) {
+                        OrbPhase.READY -> R.string.tap_to_recognize
+                        OrbPhase.LISTENING -> R.string.listening
+                        OrbPhase.PROCESSING -> R.string.processing
+                    },
+                ),
+            style = MaterialTheme.typography.headlineSmall,
+            fontWeight = FontWeight.Bold,
             color = MaterialTheme.colorScheme.onSurface,
+            textAlign = TextAlign.Center,
         )
-    }
-}
 
-@Composable
-private fun ListeningState(onCancel: () -> Unit) {
-    val infiniteTransition = rememberInfiniteTransition(label = "pulse")
-    val scale by infiniteTransition.animateFloat(
-        initialValue = 1f,
-        targetValue = 1.2f,
-        animationSpec =
-            infiniteRepeatable(
-                animation = tween(1000, easing = LinearEasing),
-                repeatMode = RepeatMode.Reverse,
-            ),
-        label = "scale",
-    )
-
-    Column(
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(24.dp),
-    ) {
-        // Container large enough for scaled animation (200dp * 1.2 = 240dp)
+        // One height for every phase, so that the orb stays where it is.
         Box(
-            modifier = Modifier.size(260.dp),
+            modifier = Modifier.height(72.dp),
             contentAlignment = Alignment.Center,
         ) {
-            // Outer pulsing ring
-            Box(
-                modifier =
-                    Modifier
-                        .size(200.dp)
-                        .scale(scale)
-                        .clip(CircleShape)
-                        .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.2f)),
-            )
+            when (phase) {
+                OrbPhase.READY -> {
+                    Text(
+                        text = stringResource(R.string.recognize_hint),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        textAlign = TextAlign.Center,
+                    )
+                }
 
-            // Inner pulsing ring
-            Box(
-                modifier =
-                    Modifier
-                        .size(180.dp)
-                        .scale(scale * 0.9f)
-                        .clip(CircleShape)
-                        .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.3f)),
-            )
+                OrbPhase.LISTENING -> {
+                    Box(
+                        modifier =
+                            Modifier
+                                .height(48.dp)
+                                .frostedSurface(CircleShape)
+                                .clickable(role = Role.Button, onClick = onCancel)
+                                .padding(horizontal = 28.dp),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Text(
+                            text = stringResource(R.string.cancel),
+                            style = MaterialTheme.typography.labelLarge,
+                            color = MaterialTheme.colorScheme.onSurface,
+                        )
+                    }
+                }
 
-            // Main button
-            Box(
-                modifier =
-                    Modifier
-                        .size(160.dp)
-                        .clip(CircleShape)
-                        .background(MaterialTheme.colorScheme.primary)
-                        .clickable { onCancel() },
-                contentAlignment = Alignment.Center,
-            ) {
-                Icon(
-                    painter = painterResource(R.drawable.mic),
-                    contentDescription = null,
-                    modifier = Modifier.size(64.dp),
-                    tint = MaterialTheme.colorScheme.onPrimary,
-                )
+                OrbPhase.PROCESSING -> {}
             }
-        }
-
-        Text(
-            text = stringResource(R.string.listening),
-            style = MaterialTheme.typography.titleMedium,
-            color = MaterialTheme.colorScheme.primary,
-        )
-
-        OutlinedButton(onClick = onCancel) {
-            Text(stringResource(R.string.cancel))
         }
     }
 }
 
 @Composable
-private fun ProcessingState() {
-    Column(
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(24.dp),
+private fun Orb(
+    phase: OrbPhase,
+    onClick: () -> Unit,
+) {
+    val scheme = MaterialTheme.colorScheme
+    Box(
+        modifier =
+            Modifier
+                .size(OrbSize)
+                .shadow(elevation = 12.dp, shape = CircleShape, clip = false)
+                .clip(CircleShape)
+                .background(Brush.linearGradient(listOf(scheme.primary, scheme.tertiary)))
+                // Light from above, as on the frosted panes.
+                .background(
+                    Brush.verticalGradient(
+                        0f to Color.White.copy(alpha = 0.22f),
+                        0.55f to Color.Transparent,
+                    ),
+                ).border(
+                    width = 1.dp,
+                    brush =
+                        Brush.verticalGradient(
+                            listOf(Color.White.copy(alpha = 0.55f), Color.White.copy(alpha = 0.08f)),
+                        ),
+                    shape = CircleShape,
+                ).clickable(
+                    enabled = phase != OrbPhase.PROCESSING,
+                    role = Role.Button,
+                    onClick = onClick,
+                ),
+        contentAlignment = Alignment.Center,
     ) {
-        val infiniteTransition = rememberInfiniteTransition(label = "rotate")
-        val rotation by infiniteTransition.animateFloat(
+        Crossfade(
+            targetState = phase == OrbPhase.PROCESSING,
+            label = "orb_icon",
+        ) { processing ->
+            Icon(
+                painter = painterResource(if (processing) R.drawable.music_note else R.drawable.mic),
+                contentDescription = stringResource(R.string.recognize_music),
+                modifier = Modifier.size(64.dp),
+                tint = scheme.onPrimary,
+            )
+        }
+    }
+}
+
+/** Two quiet rings around the orb while it waits for a tap. */
+@Composable
+private fun StillRings() {
+    val color = MaterialTheme.colorScheme.primary
+    Canvas(Modifier.size(OrbAreaSize)) {
+        val orbRadius = OrbSize.toPx() / 2
+        drawCircle(color.copy(alpha = 0.08f), radius = orbRadius + 44.dp.toPx())
+        drawCircle(color.copy(alpha = 0.12f), radius = orbRadius + 20.dp.toPx())
+    }
+}
+
+/** Rings that leave the orb and fade out, one after the other. */
+@Composable
+private fun SoundWaves() {
+    val color = MaterialTheme.colorScheme.primary
+    val progress =
+        rememberInfiniteTransition(label = "waves").animateFloat(
+            initialValue = 0f,
+            targetValue = 1f,
+            animationSpec = infiniteRepeatable(tween(2800, easing = LinearEasing)),
+            label = "wave_progress",
+        )
+    // The state is read while drawing, so a frame redraws the rings without a recomposition.
+    Canvas(Modifier.size(OrbAreaSize)) {
+        val from = OrbSize.toPx() / 2
+        val to = size.minDimension / 2
+        repeat(WAVE_COUNT) { index ->
+            val wave = (progress.value + index.toFloat() / WAVE_COUNT) % 1f
+            val radius = from + (to - from) * wave
+            drawCircle(color.copy(alpha = 0.20f * (1f - wave)), radius = radius)
+            drawCircle(
+                color = color.copy(alpha = 0.45f * (1f - wave)),
+                radius = radius,
+                style = Stroke(width = 1.5.dp.toPx()),
+            )
+        }
+    }
+}
+
+/** An arc that runs around the orb while the song is looked up. */
+@Composable
+private fun TurningArc() {
+    val color = MaterialTheme.colorScheme.primary
+    val rotation =
+        rememberInfiniteTransition(label = "arc").animateFloat(
             initialValue = 0f,
             targetValue = 360f,
-            animationSpec =
-                infiniteRepeatable(
-                    animation = tween(2000, easing = LinearEasing),
-                ),
-            label = "rotation",
+            animationSpec = infiniteRepeatable(tween(1400, easing = LinearEasing)),
+            label = "arc_rotation",
         )
-
-        Box(
-            modifier = Modifier.size(160.dp),
-            contentAlignment = Alignment.Center,
-        ) {
-            Box(
-                modifier =
-                    Modifier
-                        .size(160.dp)
-                        .clip(CircleShape)
-                        .border(
-                            width = 4.dp,
-                            brush =
-                                Brush.sweepGradient(
-                                    colors =
-                                        listOf(
-                                            MaterialTheme.colorScheme.primary,
-                                            MaterialTheme.colorScheme.primary.copy(alpha = 0.5f),
-                                            Color.Transparent,
-                                            MaterialTheme.colorScheme.primary.copy(alpha = 0.5f),
-                                            MaterialTheme.colorScheme.primary,
-                                        ),
-                                ),
-                            shape = CircleShape,
-                        ),
-            )
-
-            Icon(
-                painter = painterResource(R.drawable.music_note),
-                contentDescription = null,
-                modifier = Modifier.size(48.dp),
-                tint = MaterialTheme.colorScheme.primary,
+    Canvas(Modifier.size(OrbAreaSize)) {
+        val radius = OrbSize.toPx() / 2 + 20.dp.toPx()
+        val stroke = 4.dp.toPx()
+        drawCircle(color.copy(alpha = 0.14f), radius = radius, style = Stroke(width = stroke))
+        rotate(rotation.value) {
+            drawArc(
+                brush =
+                    Brush.sweepGradient(
+                        0f to Color.Transparent,
+                        0.7f to color,
+                        1f to color,
+                    ),
+                // Clear of the seam at 0 degrees, where the round cap would show the other colour.
+                startAngle = 8f,
+                sweepAngle = 240f,
+                useCenter = false,
+                topLeft = Offset(center.x - radius, center.y - radius),
+                size = Size(radius * 2, radius * 2),
+                style = Stroke(width = stroke, cap = StrokeCap.Round),
             )
         }
-
-        Text(
-            text = stringResource(R.string.processing),
-            style = MaterialTheme.typography.titleMedium,
-            color = MaterialTheme.colorScheme.onSurface,
-        )
     }
 }
+
+private const val WAVE_COUNT = 3
 
 @Composable
 private fun SuccessState(
     result: RecognitionResult,
+    isFindingSong: Boolean,
     onPlayOnApp: (RecognitionResult) -> Unit,
     onTryAgain: () -> Unit,
     onClose: () -> Unit,
@@ -492,208 +637,186 @@ private fun SuccessState(
         onSaveToHistory(result)
     }
 
-    Column(
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(16.dp),
-        modifier = Modifier.padding(horizontal = 16.dp),
-    ) {
-        // Album art
-        Card(
+    ResultPane {
+        val coverShape = RoundedCornerShape(24.dp)
+        AsyncImage(
+            model = result.coverArtHqUrl ?: result.coverArtUrl,
+            contentDescription = null,
+            contentScale = ContentScale.Crop,
             modifier =
                 Modifier
-                    .size(180.dp)
-                    .aspectRatio(1f),
-            shape = RoundedCornerShape(com.pokerlanka.mixora.constants.ThumbnailCornerRadius),
-            elevation = CardDefaults.cardElevation(defaultElevation = 8.dp),
-        ) {
-            AsyncImage(
-                model = result.coverArtHqUrl ?: result.coverArtUrl,
-                contentDescription = null,
-                modifier = Modifier.fillMaxSize(),
-                contentScale = ContentScale.Crop,
-            )
-        }
+                    .size(220.dp)
+                    .shadow(elevation = 16.dp, shape = coverShape, clip = false)
+                    .clip(coverShape)
+                    .background(MaterialTheme.colorScheme.surfaceVariant),
+        )
 
-        Spacer(modifier = Modifier.height(8.dp))
+        Spacer(modifier = Modifier.height(24.dp))
 
-        // Track info
         Text(
             text = result.title,
             style = MaterialTheme.typography.headlineSmall,
             fontWeight = FontWeight.Bold,
+            color = MaterialTheme.colorScheme.onSurface,
             textAlign = TextAlign.Center,
             maxLines = 2,
             overflow = TextOverflow.Ellipsis,
         )
 
+        Spacer(modifier = Modifier.height(4.dp))
+
         Text(
             text = result.artist,
             style = MaterialTheme.typography.titleMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            color = MaterialTheme.colorScheme.primary,
             textAlign = TextAlign.Center,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
         )
 
         result.album?.let { album ->
+            Spacer(modifier = Modifier.height(4.dp))
             Text(
                 text = album,
                 style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f),
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
                 textAlign = TextAlign.Center,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
         }
 
-        Spacer(modifier = Modifier.height(16.dp))
+        Spacer(modifier = Modifier.height(24.dp))
 
-        // Action buttons - stacked vertically
-        Column(
-            verticalArrangement = Arrangement.spacedBy(12.dp),
+        Button(
+            onClick = { onPlayOnApp(result) },
+            modifier =
+                Modifier
+                    .fillMaxWidth()
+                    .height(52.dp),
+        ) {
+            if (isFindingSong) {
+                CircularProgressIndicator(
+                    modifier = Modifier.size(22.dp),
+                    color = MaterialTheme.colorScheme.onPrimary,
+                    strokeWidth = 2.5.dp,
+                )
+            } else {
+                ButtonLabel(R.drawable.play, stringResource(R.string.play_on_app))
+            }
+        }
+
+        Spacer(modifier = Modifier.height(10.dp))
+
+        Row(
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
             modifier = Modifier.fillMaxWidth(),
         ) {
-            Button(
-                onClick = { onPlayOnApp(result) },
-                modifier = Modifier.fillMaxWidth(),
+            FilledTonalButton(
+                onClick = onTryAgain,
+                modifier =
+                    Modifier
+                        .weight(1f)
+                        .height(48.dp),
             ) {
-                Icon(
-                    painter = painterResource(R.drawable.play),
-                    contentDescription = null,
-                    modifier = Modifier.size(18.dp),
-                )
-                Spacer(modifier = Modifier.width(8.dp))
-                Text(stringResource(R.string.play_on_app))
+                ButtonLabel(R.drawable.mic, stringResource(R.string.re_listen))
             }
 
             FilledTonalButton(
-                onClick = onTryAgain,
-                modifier = Modifier.fillMaxWidth(),
-            ) {
-                Icon(
-                    painter = painterResource(R.drawable.mic),
-                    contentDescription = null,
-                    modifier = Modifier.size(18.dp),
-                )
-                Spacer(modifier = Modifier.width(8.dp))
-                Text(stringResource(R.string.re_listen))
-            }
-
-            // Close button - Material 3 Expressive outlined style
-            OutlinedButton(
                 onClick = onClose,
-                modifier = Modifier.fillMaxWidth(),
+                modifier =
+                    Modifier
+                        .weight(1f)
+                        .height(48.dp),
             ) {
-                Icon(
-                    painter = painterResource(R.drawable.close),
-                    contentDescription = null,
-                    modifier = Modifier.size(18.dp),
-                )
-                Spacer(modifier = Modifier.width(8.dp))
-                Text(stringResource(R.string.close))
+                ButtonLabel(R.drawable.close, stringResource(R.string.close))
             }
         }
     }
 }
 
 @Composable
-private fun NoMatchState(
+private fun FailedState(
+    @DrawableRes icon: Int,
+    title: String,
     message: String,
     onTryAgain: () -> Unit,
 ) {
-    Column(
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(24.dp),
-    ) {
+    ResultPane {
         Box(
             modifier =
                 Modifier
-                    .size(120.dp)
+                    .size(96.dp)
                     .clip(CircleShape)
                     .background(MaterialTheme.colorScheme.errorContainer),
             contentAlignment = Alignment.Center,
         ) {
             Icon(
-                painter = painterResource(R.drawable.close),
+                painter = painterResource(icon),
                 contentDescription = null,
-                modifier = Modifier.size(48.dp),
+                modifier = Modifier.size(40.dp),
                 tint = MaterialTheme.colorScheme.onErrorContainer,
             )
         }
 
+        Spacer(modifier = Modifier.height(20.dp))
+
         Text(
-            text = stringResource(R.string.no_match_found),
+            text = title,
             style = MaterialTheme.typography.titleLarge,
             fontWeight = FontWeight.Bold,
+            color = MaterialTheme.colorScheme.onSurface,
+            textAlign = TextAlign.Center,
         )
+
+        Spacer(modifier = Modifier.height(8.dp))
 
         Text(
             text = message,
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             textAlign = TextAlign.Center,
-            modifier = Modifier.padding(horizontal = 32.dp),
         )
 
-        Button(onClick = onTryAgain) {
-            Icon(
-                painter = painterResource(R.drawable.refresh),
-                contentDescription = null,
-                modifier = Modifier.size(18.dp),
-            )
-            Spacer(modifier = Modifier.width(8.dp))
-            Text(stringResource(R.string.try_again))
+        Spacer(modifier = Modifier.height(24.dp))
+
+        Button(
+            onClick = onTryAgain,
+            modifier =
+                Modifier
+                    .fillMaxWidth()
+                    .height(52.dp),
+        ) {
+            ButtonLabel(R.drawable.refresh, stringResource(R.string.try_again))
         }
     }
 }
 
+/** The glass pane that holds the answer, good or bad. */
 @Composable
-private fun ErrorState(
-    message: String,
-    onTryAgain: () -> Unit,
-) {
+private fun ResultPane(content: @Composable ColumnScope.() -> Unit) {
     Column(
         horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(24.dp),
-    ) {
-        Box(
-            modifier =
-                Modifier
-                    .size(120.dp)
-                    .clip(CircleShape)
-                    .background(MaterialTheme.colorScheme.errorContainer),
-            contentAlignment = Alignment.Center,
-        ) {
-            Icon(
-                painter = painterResource(R.drawable.error),
-                contentDescription = null,
-                modifier = Modifier.size(48.dp),
-                tint = MaterialTheme.colorScheme.onErrorContainer,
-            )
-        }
+        modifier =
+            Modifier
+                .widthIn(max = 420.dp)
+                .fillMaxWidth()
+                .frostedSurface(RoundedCornerShape(32.dp))
+                .padding(24.dp),
+        content = content,
+    )
+}
 
-        Text(
-            text = stringResource(R.string.recognition_error),
-            style = MaterialTheme.typography.titleLarge,
-            fontWeight = FontWeight.Bold,
-        )
-
-        Text(
-            text = message,
-            style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            textAlign = TextAlign.Center,
-            modifier = Modifier.padding(horizontal = 32.dp),
-        )
-
-        Button(onClick = onTryAgain) {
-            Icon(
-                painter = painterResource(R.drawable.refresh),
-                contentDescription = null,
-                modifier = Modifier.size(18.dp),
-            )
-            Spacer(modifier = Modifier.width(8.dp))
-            Text(stringResource(R.string.try_again))
-        }
-    }
+@Composable
+private fun ButtonLabel(
+    @DrawableRes icon: Int,
+    text: String,
+) {
+    Icon(
+        painter = painterResource(icon),
+        contentDescription = null,
+        modifier = Modifier.size(18.dp),
+    )
+    Spacer(modifier = Modifier.width(8.dp))
+    Text(text = text, maxLines = 1, overflow = TextOverflow.Ellipsis)
 }

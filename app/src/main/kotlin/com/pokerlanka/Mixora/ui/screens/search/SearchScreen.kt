@@ -13,7 +13,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
@@ -22,7 +22,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
@@ -70,6 +69,8 @@ import com.pokerlanka.mixora.constants.SearchSourceKey
 import com.pokerlanka.mixora.db.entities.SearchHistory
 import com.pokerlanka.mixora.playback.queues.YouTubeQueue
 import com.pokerlanka.mixora.ui.component.HideOnScrollFAB
+import com.pokerlanka.mixora.ui.component.auroraBackground
+import com.pokerlanka.mixora.ui.component.frostedSurface
 import com.pokerlanka.mixora.utils.SearchRoutes
 import com.pokerlanka.mixora.utils.rememberEnumPreference
 import com.pokerlanka.mixora.utils.rememberPreference
@@ -79,7 +80,6 @@ import kotlinx.coroutines.launch
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun SearchScreen(
-    pureBlack: Boolean,
     savedStateHandle: SavedStateHandle,
 ) {
     val navController = LocalNavController.current
@@ -185,27 +185,17 @@ fun SearchScreen(
     val onSearchFromSuggestion: (String) -> Unit = { searchQuery -> handleSearch(searchQuery) }
 
     Scaffold(
+        modifier = Modifier.auroraBackground(),
         topBar = {
             TopAppBar(
                 title = {
-                    Surface(
-                        shape = RoundedCornerShape(28.dp),
-                        color =
-                            if (pureBlack) {
-                                MaterialTheme.colorScheme.surfaceContainerLow
-                            } else {
-                                MaterialTheme.colorScheme.surfaceContainerHigh
-                            },
-                        modifier =
-                            Modifier
-                                .fillMaxWidth()
-                                .padding(end = 4.dp),
-                    ) {
                     Row(
                         modifier =
                             Modifier
                                 .fillMaxWidth()
-                                .padding(start = 16.dp, end = 4.dp),
+                                .padding(end = 12.dp)
+                                .frostedSurface(CircleShape)
+                                .padding(start = 18.dp, end = 4.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         BasicTextField(
@@ -285,7 +275,6 @@ fun SearchScreen(
                             }
                         }
                     }
-                    }
                 },
                 navigationIcon = {
                     IconButton(onClick = { navController.navigateUp() }) {
@@ -298,11 +287,11 @@ fun SearchScreen(
                 },
                 colors =
                     TopAppBarDefaults.topAppBarColors(
-                        containerColor = if (pureBlack) Color.Black else MaterialTheme.colorScheme.surfaceContainer,
+                        containerColor = Color.Transparent,
                     ),
             )
         },
-        containerColor = if (pureBlack) Color.Black else MaterialTheme.colorScheme.background,
+        containerColor = Color.Transparent,
     ) { paddingValues ->
         Box(
             modifier =
@@ -315,7 +304,6 @@ fun SearchScreen(
                     LocalSearchScreen(
                         query = query.text,
                         onDismiss = { navController.navigateUp() },
-                        pureBlack = pureBlack,
                     )
                 }
 
@@ -325,7 +313,6 @@ fun SearchScreen(
                         onQueryChange = { query = it },
                         onSearch = onSearchFromSuggestion,
                         onDismiss = { /* Don't dismiss when searching from suggestions */ },
-                        pureBlack = pureBlack,
                     )
                 }
             }

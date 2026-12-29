@@ -17,9 +17,11 @@ import android.media.AudioFormat
 import android.media.AudioRecord
 import android.media.MediaRecorder
 import androidx.core.content.ContextCompat
+import com.pokerlanka.mixora.R
 import com.pokerlanka.shazamkit.Shazam
 import com.pokerlanka.shazamkit.models.RecognitionResult
 import com.pokerlanka.shazamkit.models.RecognitionStatus
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -28,6 +30,7 @@ import kotlinx.coroutines.isActive
 import kotlinx.coroutines.withContext
 import timber.log.Timber
 import java.io.ByteArrayOutputStream
+import java.io.IOException
 import java.nio.ByteOrder
 
 /**
@@ -136,15 +139,20 @@ object MusicRecognitionService {
                 onFailure = { error ->
                     val message = error.message ?: "Unknown error"
                     Timber.tag(TAG).w(error, "Recognition API returned failure: %s", message)
-                    _recognitionStatus.value = if (message.contains("No match", ignoreCase = true)) {
-                        RecognitionStatus.NoMatch("No matches found. Try again with clearer audio.")
-                    } else {
-                        RecognitionStatus.Error(message)
+                    _recognitionStatus.value = when {
+                        message.contains("No match", ignoreCase = true) ->
+                            RecognitionStatus.NoMatch("No matches found. Try again with clearer audio.")
+                        error is IOException ->
+                            RecognitionStatus.Error(context.getString(R.string.recognition_no_connection))
+                        else -> RecognitionStatus.Error(message)
                     }
                 }
             )
             
             _recognitionStatus.value
+        } catch (e: CancellationException) {
+            // The user stopped it, which is not an error to show.
+            throw e
         } catch (e: Exception) {
             Timber.tag(TAG).e(e, "Recognition failed with exception")
             _recognitionStatus.value = RecognitionStatus.Error(e.message ?: "Recognition failed")

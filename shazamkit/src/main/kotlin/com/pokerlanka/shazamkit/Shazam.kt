@@ -25,6 +25,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.serialization.json.Json
+import java.io.IOException
 import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.ConcurrentLinkedQueue
@@ -48,6 +49,11 @@ object Shazam {
     
     private const val INITIAL_RETRY_DELAY_MS = 2000L
     
+    // A lost connection or a failed name lookup is tried again only this long after the start.
+    private const val NETWORK_RETRY_WINDOW_MS = 15000L
+
+    private const val NETWORK_RETRY_DELAY_MS = 1000L
+
     private const val CACHE_DURATION_MS = 300000L
     
     private const val MAX_QUEUE_SIZE = 50
@@ -176,7 +182,12 @@ object Shazam {
         if (!isProcessingQueue) {
             isProcessingQueue = true
             Timber.tag(TAG).d("Starting queue processor")
-            processQueue()
+            try {
+                processQueue()
+            } finally {
+                // Also when the caller is cancelled, or no later request would ever be processed.
+                isProcessingQueue = false
+            }
         }
 
         return request.awaitResult()
@@ -209,8 +220,6 @@ object Shazam {
 
             enforceRateLimit()
         }
-
-        isProcessingQueue = false
     }
 
     /**
@@ -221,6 +230,7 @@ object Shazam {
         sampleDurationMs: Long
     ): Result<RecognitionResult> {
         var lastException: Exception? = null
+        val startTime = System.currentTimeMillis()
 
         for (attempt in 0 until MAX_RETRIES) {
             try {
@@ -246,6 +256,11 @@ object Shazam {
                         delay(delayTime)
                         continue
                     }
+                } else if (e is IOException &&
+                    attempt < MAX_RETRIES - 1 &&
+                    System.currentTimeMillis() - startTime < NETWORK_RETRY_WINDOW_MS
+                ) {
+                    delay(NETWORK_RETRY_DELAY_MS * (attempt + 1))
                 } else {
                     throw e
                 }

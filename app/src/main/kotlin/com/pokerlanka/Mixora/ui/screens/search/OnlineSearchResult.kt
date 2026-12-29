@@ -8,7 +8,6 @@ package com.pokerlanka.mixora.ui.screens.search
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.ExperimentalFoundationApi
-import androidx.compose.foundation.background
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -27,7 +26,7 @@ import androidx.compose.foundation.lazy.LazyItemScope
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -50,6 +49,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
@@ -105,6 +105,8 @@ import com.pokerlanka.mixora.ui.component.HideOnScrollFAB
 import com.pokerlanka.mixora.ui.component.LocalMenuState
 import com.pokerlanka.mixora.ui.component.NavigationTitle
 import com.pokerlanka.mixora.ui.component.YouTubeListItem
+import com.pokerlanka.mixora.ui.component.auroraBackground
+import com.pokerlanka.mixora.ui.component.frostedSurface
 import com.pokerlanka.mixora.ui.component.shimmer.ListItemPlaceHolder
 import com.pokerlanka.mixora.ui.component.shimmer.ShimmerHost
 import com.pokerlanka.mixora.ui.menu.YouTubeAlbumMenu
@@ -121,7 +123,6 @@ import kotlinx.coroutines.launch
 @Composable
 fun OnlineSearchResult(
     viewModel: OnlineSearchViewModel = hiltViewModel(),
-    pureBlack: Boolean = false,
     savedStateHandle: SavedStateHandle? = null
 ) {
     val navController = LocalNavController.current
@@ -367,7 +368,7 @@ fun OnlineSearchResult(
         modifier =
             Modifier
                 .fillMaxSize()
-                .background(if (pureBlack) Color.Black else MaterialTheme.colorScheme.background)
+                .auroraBackground()
                 .windowInsetsPadding(WindowInsets.systemBars.only(WindowInsetsSides.Top)),
     ) {
         // Google-style SearchBar with Material 3 design
@@ -420,21 +421,11 @@ fun OnlineSearchResult(
                     },
                 ),
             singleLine = true,
-            shape = RoundedCornerShape(28.dp),
+            shape = CircleShape,
             colors =
                 OutlinedTextFieldDefaults.colors(
-                    focusedContainerColor =
-                        if (pureBlack) {
-                            MaterialTheme.colorScheme.surface
-                        } else {
-                            MaterialTheme.colorScheme.surfaceContainerHigh
-                        },
-                    unfocusedContainerColor =
-                        if (pureBlack) {
-                            MaterialTheme.colorScheme.surface
-                        } else {
-                            MaterialTheme.colorScheme.surfaceContainerHigh
-                        },
+                    focusedContainerColor = Color.Transparent,
+                    unfocusedContainerColor = Color.Transparent,
                     focusedBorderColor = Color.Transparent,
                     unfocusedBorderColor = Color.Transparent,
                 ),
@@ -442,6 +433,7 @@ fun OnlineSearchResult(
                 Modifier
                     .fillMaxWidth()
                     .padding(horizontal = 16.dp, vertical = 8.dp)
+                    .frostedSurface(CircleShape)
                     .focusRequester(focusRequester)
                     .onFocusChanged { focusState ->
                         if (focusState.isFocused) {
@@ -453,7 +445,11 @@ fun OnlineSearchResult(
         // Main content area below search bar
         Box(modifier = Modifier.weight(1f)) {
             Column(
-                modifier = Modifier.fillMaxWidth(),
+                // The suggestions have no ground of their own, so the results step aside for them.
+                modifier =
+                    Modifier
+                        .fillMaxWidth()
+                        .alpha(if (isSearchFocused) 0f else 1f),
             ) {
                 val visibleChips =
                     listOf(
@@ -566,7 +562,6 @@ fun OnlineSearchResult(
                         isSearchFocused = false
                         focusManager.clearFocus()
                     },
-                    pureBlack = pureBlack,
                 )
             }
             HideOnScrollFAB(

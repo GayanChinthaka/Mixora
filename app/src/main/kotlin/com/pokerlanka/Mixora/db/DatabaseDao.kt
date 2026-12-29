@@ -1350,6 +1350,30 @@ interface DatabaseDao {
         previewSize: Int = Int.MAX_VALUE,
     ): Flow<List<Song>>
 
+    /** Songs the user keeps (library, liked or downloaded) that match by title or artist. */
+    @Transaction
+    @Query(
+        """
+        SELECT * FROM song
+        WHERE (inLibrary IS NOT NULL OR liked = 1 OR isDownloaded = 1)
+        AND (
+            title LIKE '%' || :query || '%'
+            OR EXISTS (
+                SELECT 1 FROM song_artist_map
+                JOIN artist ON song_artist_map.artistId = artist.id
+                WHERE song_artist_map.songId = song.id
+                AND artist.name LIKE '%' || :query || '%'
+            )
+        )
+        ORDER BY totalPlayTime DESC, id ASC
+        LIMIT :limit
+        """,
+    )
+    fun searchKeptSongs(
+        query: String,
+        limit: Int,
+    ): Flow<List<Song>>
+
     @Transaction
     @Query(
         """
@@ -1415,6 +1439,22 @@ interface DatabaseDao {
     @Transaction
     @Query("SELECT * FROM event ORDER BY rowId DESC")
     fun events(): Flow<List<EventWithSong>>
+
+    /** The songs that were played last, each one once, the latest first. */
+    @Transaction
+    @Query(
+        """
+        SELECT song.* FROM song
+        JOIN (
+            SELECT songId, MAX(id) AS lastEventId FROM event
+            GROUP BY songId
+            ORDER BY lastEventId DESC
+            LIMIT :limit
+        ) AS recent ON recent.songId = song.id
+        ORDER BY recent.lastEventId DESC
+        """,
+    )
+    fun recentlyPlayedSongs(limit: Int): Flow<List<Song>>
 
     @Transaction
     @Query("SELECT * FROM event ORDER BY rowId ASC LIMIT 1")
