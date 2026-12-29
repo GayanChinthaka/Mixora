@@ -15,6 +15,7 @@
     <string name="good_evening">Good evening</string>
     <string name="good_night">Good night</string>
     <string name="genre_load_failed">Couldn\'t load this genre</string>
+    <string name="page_load_failed">Couldn\'t load this page</string>
 
     <string name="weeks">Weeks</string>
     <string name="months">Months</string>

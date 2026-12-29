@@ -7,28 +7,31 @@
 package com.pokerlanka.mixora.ui.screens
 
 import android.content.res.Configuration.ORIENTATION_LANDSCAPE
-import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
@@ -40,6 +43,8 @@ import com.pokerlanka.mixora.LocalPlayerAwareWindowInsets
 import com.pokerlanka.mixora.R
 import com.pokerlanka.mixora.ui.component.IconButton
 import com.pokerlanka.mixora.ui.component.NavigationTitle
+import com.pokerlanka.mixora.ui.component.auroraBackground
+import com.pokerlanka.mixora.ui.component.frostedSurface
 import com.pokerlanka.mixora.ui.component.shimmer.ListItemPlaceHolder
 import com.pokerlanka.mixora.ui.component.shimmer.ShimmerHost
 import com.pokerlanka.mixora.ui.utils.backToMain
@@ -56,48 +61,74 @@ fun MoodAndGenresScreen(
 
     val moodAndGenresList by viewModel.moodAndGenres.collectAsStateWithLifecycle()
 
-    LazyColumn(
-        contentPadding = LocalPlayerAwareWindowInsets.current.asPaddingValues(),
-    ) {
-        if (moodAndGenresList == null) {
-            item(key = "mood_and_genres_shimmer") {
-                ShimmerHost(
-                    modifier = Modifier.animateItem()
-                ) {
-                    repeat(8) {
-                        ListItemPlaceHolder()
+    Scaffold(
+        modifier = Modifier.auroraBackground(),
+        topBar = {
+            TopAppBar(
+                title = { Text(stringResource(R.string.mood_and_genres)) },
+                navigationIcon = {
+                    IconButton(
+                        onClick = navController::navigateUp,
+                        onLongClick = navController::backToMain,
+                    ) {
+                        Icon(
+                            painterResource(R.drawable.arrow_back),
+                            contentDescription = null,
+                        )
+                    }
+                },
+                colors = TopAppBarDefaults.topAppBarColors(containerColor = Color.Transparent),
+            )
+        },
+        containerColor = Color.Transparent,
+    ) { paddingValues ->
+        LazyColumn(
+            modifier = Modifier.padding(top = paddingValues.calculateTopPadding()),
+            contentPadding =
+                LocalPlayerAwareWindowInsets.current
+                    .only(WindowInsetsSides.Horizontal + WindowInsetsSides.Bottom)
+                    .asPaddingValues(),
+        ) {
+            if (moodAndGenresList == null) {
+                item(key = "mood_and_genres_shimmer") {
+                    ShimmerHost(
+                        modifier = Modifier.animateItem()
+                    ) {
+                        repeat(8) {
+                            ListItemPlaceHolder()
+                        }
                     }
                 }
             }
-        }
 
-        moodAndGenresList?.forEachIndexed { index, moodAndGenres ->
-            item(key = "mood_and_genres_section_$index") {
-                Column(
-                    modifier = Modifier
-                        .animateItem()
-                        .padding(horizontal = 6.dp),
-                ) {
-                    NavigationTitle(
-                        title = moodAndGenres.title,
-                    )
-                    moodAndGenres.items.chunked(itemsPerRow).forEach { row ->
-                        Row {
-                            row.forEach {
-                                MoodAndGenresButton(
-                                    title = it.title,
-                                    onClick = {
-                                        navController.navigate("youtube_browse/${it.endpoint.browseId}?params=${it.endpoint.params}")
-                                    },
-                                    modifier =
-                                    Modifier
-                                        .weight(1f)
-                                        .padding(6.dp),
-                                )
-                            }
+            moodAndGenresList?.forEachIndexed { index, moodAndGenres ->
+                item(key = "mood_and_genres_section_$index") {
+                    Column(
+                        modifier = Modifier
+                            .animateItem()
+                            .padding(horizontal = 6.dp),
+                    ) {
+                        NavigationTitle(
+                            title = moodAndGenres.title,
+                        )
+                        moodAndGenres.items.chunked(itemsPerRow).forEach { row ->
+                            Row {
+                                row.forEach {
+                                    MoodAndGenresButton(
+                                        title = it.title,
+                                        onClick = {
+                                            navController.navigate("youtube_browse/${it.endpoint.browseId}?params=${it.endpoint.params}")
+                                        },
+                                        modifier =
+                                        Modifier
+                                            .weight(1f)
+                                            .padding(6.dp),
+                                    )
+                                }
 
-                            repeat(itemsPerRow - row.size) {
-                                Spacer(Modifier.weight(1f))
+                                repeat(itemsPerRow - row.size) {
+                                    Spacer(Modifier.weight(1f))
+                                }
                             }
                         }
                     }
@@ -105,25 +136,10 @@ fun MoodAndGenresScreen(
             }
         }
     }
-
-    TopAppBar(
-        title = { Text(stringResource(R.string.mood_and_genres)) },
-        navigationIcon = {
-            IconButton(
-                onClick = navController::navigateUp,
-                onLongClick = navController::backToMain,
-            ) {
-                Icon(
-                    painterResource(R.drawable.arrow_back),
-                    contentDescription = null,
-                )
-            }
-        },
-    )
 }
 
 @Composable
-fun MoodAndGenresButton(
+private fun MoodAndGenresButton(
     title: String,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
@@ -133,18 +149,18 @@ fun MoodAndGenresButton(
         modifier =
         modifier
             .height(MoodAndGenresButtonHeight)
-            .clip(RoundedCornerShape(6.dp))
-            .background(MaterialTheme.colorScheme.surfaceContainer)
+            .frostedSurface(RoundedCornerShape(16.dp))
             .clickable(onClick = onClick)
-            .padding(horizontal = 12.dp),
+            .padding(horizontal = 16.dp),
     ) {
         Text(
             text = title,
             style = MaterialTheme.typography.labelLarge,
+            color = MaterialTheme.colorScheme.onSurface,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
         )
     }
 }
 
-val MoodAndGenresButtonHeight = 48.dp
+private val MoodAndGenresButtonHeight = 52.dp

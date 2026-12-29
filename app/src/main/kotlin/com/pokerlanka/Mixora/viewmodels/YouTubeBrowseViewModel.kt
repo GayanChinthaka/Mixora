@@ -36,8 +36,14 @@ constructor(
     private val params = savedStateHandle.get<String>("params")
 
     val result = MutableStateFlow<BrowseResult?>(null)
+    val loadFailed = MutableStateFlow(false)
 
     init {
+        load()
+    }
+
+    fun load() {
+        loadFailed.value = false
         viewModelScope.launch {
             val hideExplicit = context.dataStore.get(HideExplicitKey, false)
             val hideVideoSongs = context.dataStore.get(HideVideoSongsKey, false)
@@ -50,6 +56,7 @@ constructor(
                         .filterVideoSongs(hideVideoSongs)
                         .filterYoutubeShorts(hideYoutubeShorts)
                 }.onFailure {
+                    loadFailed.value = true
                     reportException(it)
                 }
         }

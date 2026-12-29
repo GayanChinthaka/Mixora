@@ -132,10 +132,13 @@ data class LibraryPage(
                         id = videoId,
                         title = title,
                         artists = artists,
+                        // For a music video this run is the view count, which has no page to open.
                         album = subtitleRuns?.getOrNull(1)?.firstOrNull()?.let {
+                            val albumId = it.navigationEndpoint?.browseEndpoint?.browseId
+                            if (albumId == null && !renderer.isEpisode) return@let null
                             Album(
                                 name = it.text,
-                                id = it.navigationEndpoint?.browseEndpoint?.browseId ?: ""
+                                id = albumId.orEmpty()
                             )
                         },
                         duration = subtitleRuns?.lastOrNull()?.firstOrNull()?.text?.parseTime(),

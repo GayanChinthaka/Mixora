@@ -202,8 +202,6 @@ sealed class HomeSection(
     data class HomePageSection(
         val index: Int,
     ) : HomeSection("home_page_section_$index", 10)
-
-    data object MoodAndGenres : HomeSection("mood_and_genres", 5)
 }
 
 @Composable
@@ -650,7 +648,6 @@ fun HomeScreen(
     val similarRecommendations by viewModel.similarRecommendations.collectAsStateWithLifecycle()
     val accountPlaylists by viewModel.accountPlaylists.collectAsStateWithLifecycle()
     val homePage by viewModel.homePage.collectAsStateWithLifecycle()
-    val explorePage by viewModel.explorePage.collectAsStateWithLifecycle()
     val dailyDiscover by viewModel.dailyDiscover.collectAsStateWithLifecycle()
     val communityPlaylists by viewModel.communityPlaylists.collectAsStateWithLifecycle()
 
@@ -666,7 +663,6 @@ fun HomeScreen(
     val episodesForLater by viewModel.episodesForLater.collectAsStateWithLifecycle()
 
     val isLoading: Boolean by viewModel.isLoading.collectAsStateWithLifecycle()
-    val isMoodAndGenresLoading = isLoading && explorePage?.moodAndGenres == null
     val isRefreshing by viewModel.isRefreshing.collectAsStateWithLifecycle()
     val isRandomizing by viewModel.isRandomizing.collectAsStateWithLifecycle()
     val pullRefreshState = rememberPullToRefreshState()
@@ -1005,8 +1001,6 @@ fun HomeScreen(
             communityPlaylists,
             similarRecommendations,
             homePage?.sections,
-            explorePage?.moodAndGenres,
-            genreLoad,
         ) {
             val list = mutableListOf<HomeSection>()
             val chipActive = selectedChip != null
@@ -1028,8 +1022,6 @@ fun HomeScreen(
             homePage?.sections?.indices?.forEach { i ->
                 list.add(HomeSection.HomePageSection(i))
             }
-
-            if (explorePage?.moodAndGenres != null && genreLoad == GenreLoad.IDLE) list.add(HomeSection.MoodAndGenres)
 
             if (randomizeHomeOrder) {
                 list.sortedByDescending { section ->
@@ -1093,7 +1085,6 @@ fun HomeScreen(
                         HomeSection.KeepListening to 60,
                         HomeSection.AccountPlaylists to 50,
                         HomeSection.ForgottenFavorites to 40,
-                        HomeSection.MoodAndGenres to 10,
                     )
 
                 list.sortedByDescending { section ->
@@ -1238,6 +1229,7 @@ fun HomeScreen(
                         chips = homePage?.chips.orEmpty(),
                         selected = selectedChip,
                         onClick = viewModel::toggleChip,
+                        onMoreClick = { navController.navigate("mood_and_genres") },
                     )
                 }
 
@@ -1412,6 +1404,11 @@ fun HomeScreen(
                                                 when {
                                                     endpoint.browseId == "FEmusic_moods_and_genres" -> {
                                                         navController.navigate("mood_and_genres")
+                                                    }
+
+                                                    // YouTube still links here from Home, but the page itself is gone (404).
+                                                    endpoint.browseId == "FEmusic_new_releases_albums" -> {
+                                                        navController.navigate("youtube_browse/FEmusic_new_releases")
                                                     }
 
                                                     endpoint.params != null -> {
@@ -2300,6 +2297,11 @@ fun HomeScreen(
                                                             navController.navigate("mood_and_genres")
                                                         }
 
+                                                        // YouTube still links here from Home, but the page itself is gone (404).
+                                                        endpoint.browseId == "FEmusic_new_releases_albums" -> {
+                                                            navController.navigate("youtube_browse/FEmusic_new_releases")
+                                                        }
+
                                                         // Handle podcast-related browse endpoints
                                                         endpoint.browseId.startsWith("FEmusic_library_non_music_audio") ||
                                                             endpoint.browseId.startsWith("FEmusic_non_music_audio") -> {
@@ -2430,47 +2432,6 @@ fun HomeScreen(
                                 }
                             }
                         }
-
-                        HomeSection.MoodAndGenres -> {
-                            // Skip MoodAndGenres when podcast chip is selected
-                            if (selectedChip?.title?.contains("Podcast", ignoreCase = true) == true) {
-                                return@forEach
-                            }
-                            explorePage?.moodAndGenres?.let { moodAndGenres ->
-                                item(key = "mood_and_genres_title") {
-                                    NavigationTitle(
-                                        title = stringResource(R.string.mood_and_genres),
-                                        onClick = {
-                                            navController.navigate("mood_and_genres")
-                                        },
-                                    )
-                                }
-                                item(key = "mood_and_genres_list") {
-                                    LazyHorizontalGrid(
-                                        rows = GridCells.Fixed(4),
-                                        contentPadding = PaddingValues(6.dp),
-                                        modifier =
-                                            Modifier
-                                                .height((MoodAndGenresButtonHeight + 12.dp) * 4 + 12.dp),
-                                    ) {
-                                        items(moodAndGenres.distinctBy { "${it.title}_${it.endpoint.browseId}_${it.endpoint.params}" }, key = { "${it.title}_${it.endpoint.browseId}_${it.endpoint.params}" }) {
-                                            MoodAndGenresButton(
-                                                title = it.title,
-                                                onClick = {
-                                                    navController.navigate(
-                                                        "youtube_browse/${it.endpoint.browseId}?params=${it.endpoint.params}",
-                                                    )
-                                                },
-                                                modifier =
-                                                    Modifier
-                                                        .padding(6.dp)
-                                                        .width(180.dp),
-                                            )
-                                        }
-                                    }
-                                }
-                            }
-                        }
                     }
                 }
 
@@ -2495,28 +2456,6 @@ fun HomeScreen(
                                 ) {
                                     items(4) {
                                         GridItemPlaceHolder()
-                                    }
-                                }
-                            }
-
-                            TextPlaceholder(
-                                height = 36.dp,
-                                modifier =
-                                    Modifier
-                                        .padding(vertical = 12.dp, horizontal = 12.dp)
-                                        .width(250.dp),
-                            )
-                            repeat(4) {
-                                Row {
-                                    repeat(2) {
-                                        TextPlaceholder(
-                                            height = MoodAndGenresButtonHeight,
-                                            shape = RoundedCornerShape(6.dp),
-                                            modifier =
-                                                Modifier
-                                                    .padding(horizontal = 12.dp)
-                                                    .width(200.dp),
-                                        )
                                     }
                                 }
                             }

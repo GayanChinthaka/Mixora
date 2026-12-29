@@ -39,6 +39,7 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -50,10 +51,18 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.graphics.BlendMode
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import com.pokerlanka.innertube.pages.HomePage
 import com.pokerlanka.mixora.R
@@ -65,13 +74,19 @@ private const val CHIP_COLOUR_MS = 180
 private const val SKELETON_PULSE_MS = 850
 private const val SKELETON_SHELVES = 3
 private const val SKELETON_TILES = 6
+private val ChipHeight = 38.dp
+private val ChipRowPadding = 12.dp
 
-/** The genres of Home. The chosen one fills with colour and is always scrolled fully into view. */
+/**
+ * The genres of Home. The chosen one fills with colour and is always scrolled fully into view.
+ * The arrow at the end stays in place and opens the page with every mood and genre.
+ */
 @Composable
 fun GenreChips(
     chips: List<HomePage.Chip>,
     selected: HomePage.Chip?,
     onClick: (HomePage.Chip) -> Unit,
+    onMoreClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val listState = rememberLazyListState()
@@ -92,52 +107,101 @@ fun GenreChips(
         }
     }
 
-    LazyRow(
-        state = listState,
-        contentPadding = PaddingValues(horizontal = 12.dp),
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
         modifier =
             modifier
                 .fillMaxWidth()
                 .windowInsetsPadding(WindowInsets.systemBars.only(WindowInsetsSides.Horizontal)),
     ) {
-        itemsIndexed(chips) { index, chip ->
-            val isSelected = index == selectedIndex
-            val scheme = MaterialTheme.colorScheme
-            val container by animateColorAsState(
-                targetValue = if (isSelected) scheme.onSurface else scheme.surfaceContainerLowest.copy(alpha = 0.55f),
-                animationSpec = tween(CHIP_COLOUR_MS),
-                label = "genreChipContainer",
-            )
-            val content by animateColorAsState(
-                targetValue = if (isSelected) scheme.surface else scheme.onSurfaceVariant,
-                animationSpec = tween(CHIP_COLOUR_MS),
-                label = "genreChipContent",
-            )
+        LazyRow(
+            state = listState,
+            contentPadding = PaddingValues(horizontal = ChipRowPadding),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            modifier =
+                Modifier
+                    .weight(1f)
+                    .fadeAtEnd(ChipRowPadding),
+        ) {
+            itemsIndexed(chips) { index, chip ->
+                val isSelected = index == selectedIndex
+                val scheme = MaterialTheme.colorScheme
+                val container by animateColorAsState(
+                    targetValue = if (isSelected) scheme.onSurface else scheme.surfaceContainerLowest.copy(alpha = 0.55f),
+                    animationSpec = tween(CHIP_COLOUR_MS),
+                    label = "genreChipContainer",
+                )
+                val content by animateColorAsState(
+                    targetValue = if (isSelected) scheme.surface else scheme.onSurfaceVariant,
+                    animationSpec = tween(CHIP_COLOUR_MS),
+                    label = "genreChipContent",
+                )
 
-            Surface(
-                selected = isSelected,
-                onClick = { onClick(chip) },
-                shape = CircleShape,
-                color = container,
-                contentColor = content,
-                border = BorderStroke(1.dp, scheme.onSurface.copy(alpha = 0.10f)),
-                modifier = Modifier.height(38.dp),
-            ) {
-                Box(
-                    contentAlignment = Alignment.Center,
-                    modifier = Modifier.padding(horizontal = 16.dp),
+                Surface(
+                    selected = isSelected,
+                    onClick = { onClick(chip) },
+                    shape = CircleShape,
+                    color = container,
+                    contentColor = content,
+                    border = BorderStroke(1.dp, scheme.onSurface.copy(alpha = 0.10f)),
+                    modifier = Modifier.height(ChipHeight),
                 ) {
-                    Text(
-                        text = chip.title,
-                        style = MaterialTheme.typography.labelLarge,
-                        maxLines = 1,
+                    Box(
+                        contentAlignment = Alignment.Center,
+                        modifier = Modifier.padding(horizontal = 16.dp),
+                    ) {
+                        Text(
+                            text = chip.title,
+                            style = MaterialTheme.typography.labelLarge,
+                            maxLines = 1,
+                        )
+                    }
+                }
+            }
+        }
+
+        if (chips.isNotEmpty()) {
+            val scheme = MaterialTheme.colorScheme
+            Surface(
+                onClick = onMoreClick,
+                shape = CircleShape,
+                color = scheme.surfaceContainerLowest.copy(alpha = 0.55f),
+                contentColor = scheme.primary,
+                border = BorderStroke(1.dp, scheme.onSurface.copy(alpha = 0.10f)),
+                modifier =
+                    Modifier
+                        .padding(end = ChipRowPadding)
+                        .size(ChipHeight),
+            ) {
+                Box(contentAlignment = Alignment.Center) {
+                    Icon(
+                        painter = painterResource(R.drawable.arrow_forward),
+                        contentDescription = stringResource(R.string.mood_and_genres),
+                        modifier = Modifier.size(20.dp),
                     )
                 }
             }
         }
     }
 }
+
+/** Lets the chips fade out before the arrow instead of being cut off by it. */
+private fun Modifier.fadeAtEnd(width: Dp): Modifier =
+    graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
+        .drawWithContent {
+            drawContent()
+            val fade = width.toPx()
+            val isLtr = layoutDirection == LayoutDirection.Ltr
+            drawRect(
+                brush =
+                    Brush.horizontalGradient(
+                        colors = if (isLtr) listOf(Color.Black, Color.Transparent) else listOf(Color.Transparent, Color.Black),
+                        startX = if (isLtr) size.width - fade else 0f,
+                        endX = if (isLtr) size.width else fade,
+                    ),
+                blendMode = BlendMode.DstIn,
+            )
+        }
 
 /** Breathing shapes in the places the shelves of a genre will take, so nothing jumps when they come. */
 @Composable
@@ -215,6 +279,7 @@ fun GenreSkeleton(modifier: Modifier = Modifier) {
 fun GenreLoadFailed(
     onRetry: () -> Unit,
     modifier: Modifier = Modifier,
+    message: String = stringResource(R.string.genre_load_failed),
 ) {
     Column(
         horizontalAlignment = Alignment.CenterHorizontally,
@@ -225,7 +290,7 @@ fun GenreLoadFailed(
                 .padding(horizontal = 36.dp, vertical = 48.dp),
     ) {
         Text(
-            text = stringResource(R.string.genre_load_failed),
+            text = message,
             style = MaterialTheme.typography.bodyLarge,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             textAlign = TextAlign.Center,
