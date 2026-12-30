@@ -17,6 +17,7 @@ object PaxsenixLyricsProvider : LyricsProvider {
     private const val TAG = "PaxsenixProvider"
     
     override val name = "Paxsenix"
+    override val hasReliableTiming = true
 
     override fun isEnabled(context: Context): Boolean = context.dataStore[EnablePaxsenixKey] ?: true
 

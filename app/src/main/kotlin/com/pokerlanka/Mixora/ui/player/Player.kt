@@ -1840,6 +1840,22 @@ fun InlineLyricsView(
         }
         if (existing != null && existing.lyrics.isNotBlank() && existing.lyrics != LyricsEntity.LYRICS_NOT_FOUND) {
             initialFetchDone = true
+            // The saved lyrics are already on screen. If they are plain, look for a synced version
+            // and swap it in, unless the user changed or refetched them in the meantime.
+            try {
+                val synced = lyricsHelper.findSyncedVersion(metadata, existing)
+                if (synced != null) {
+                    withContext(Dispatchers.IO) {
+                        if (database.lyrics(metadata.id).first() == existing) {
+                            database.upsert(LyricsEntity(metadata.id, synced.lyrics, synced.provider))
+                        }
+                    }
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Timber.tag("InlineLyricsView").w(e, "Synced lyrics check failed for ${metadata.id}")
+            }
             return@LaunchedEffect
         }
 

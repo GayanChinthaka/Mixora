@@ -7,9 +7,14 @@
 package com.pokerlanka.mixora.lyrics
 
 import android.content.Context
+import android.os.SystemClock
 import android.util.LruCache
+import androidx.datastore.preferences.core.edit
 import com.pokerlanka.mixora.constants.LyricsProviderOrderKey
+import com.pokerlanka.mixora.constants.PinnedLyricsIdsKey
+import com.pokerlanka.mixora.db.entities.LyricsEntity
 import com.pokerlanka.mixora.db.entities.LyricsEntity.Companion.LYRICS_NOT_FOUND
+import com.pokerlanka.mixora.db.entities.LyricsEntity.Companion.PROVIDER_MANUAL
 import com.pokerlanka.mixora.models.MediaMetadata
 import com.pokerlanka.mixora.utils.NetworkConnectivityObserver
 import com.pokerlanka.mixora.utils.dataStore
@@ -48,6 +53,9 @@ private const val PER_PROVIDER_TIMEOUT_MS = 12000L
 private const val PROVIDER_STAGGER_MS = 5000L
 private const val SINGLE_PROVIDER_TIMEOUT_MS = 20000L
 private const val PROVIDER_NONE = ""
+
+/** How much longer to look for a synced version once plain lyrics have been found. */
+private const val SYNCED_WAIT_MS = 8000L
 
 @Singleton
 class LyricsHelper
@@ -91,6 +99,9 @@ constructor(
     private fun finishFetching(mediaId: String) = clearFetching(mediaId)
 
     private val cache = LruCache<String, List<LyricsResult>>(MAX_CACHE_SIZE)
+
+    /** Songs already checked for a synced version in this app session. */
+    private val syncedChecks: MutableSet<String> = ConcurrentHashMap.newKeySet()
 
     /** Track id -> the fetch already running for it, so duplicate callers share one round trip. */
     private val inFlight = ConcurrentHashMap<String, Deferred<LyricsWithProvider>>()
@@ -221,7 +232,7 @@ constructor(
                                     cleanedTitle,
                                     artists,
                                     mediaMetadata.duration,
-                                    null,
+                                    mediaMetadata.album?.title,
                                 )
                             }
                         } catch (e: CancellationException) {
@@ -238,29 +249,51 @@ constructor(
                     }
                 }
 
+                // The first plain lyrics found. They are only used if no provider has synced ones.
+                var plain: LyricsWithProvider? = null
+                var plainFoundAt = 0L
+
                 try {
                     // Results are consumed in the user's priority order. The search provider UI
                     // indicator only moves to the next provider once the current one gives an
                     // error, not found, or times out.
                     for ((provider, attempt) in attempts) {
+                        if (plain != null && !provider.hasReliableTiming) continue
                         setSearchingProvider(mediaMetadata.id, provider.name)
-                        val providerResult = attempt.await()
+                        val providerResult = if (plain == null) {
+                            attempt.await()
+                        } else {
+                            val waited = SystemClock.elapsedRealtime() - plainFoundAt
+                            withTimeoutOrNull(SYNCED_WAIT_MS - waited) { attempt.await() }
+                        }
                         val lyricsWithSource = providerResult?.getOrNull()
                         val lyrics = lyricsWithSource?.lyrics
                         val source = lyricsWithSource?.sourceName ?: provider.name
                         if (providerResult != null && providerResult.isSuccess && !lyrics.isNullOrBlank()) {
-                            Timber.tag(TAG).i("Got lyrics from $source")
-                            return@coroutineScope LyricsWithProvider(
-                                LyricsUtils.filterLyricsCreditLines(lyrics),
-                                source,
-                            )
+                            val synced = lyricsHaveTimestamps(lyrics)
+                            Timber.tag(TAG).i("Got lyrics from $source, synced=$synced")
+                            val found = LyricsWithProvider(LyricsUtils.filterLyricsCreditLines(lyrics), source)
+                            if (synced) return@coroutineScope found
+                            if (plain == null) {
+                                plain = found
+                                plainFoundAt = SystemClock.elapsedRealtime()
+                                // Ask everyone who may have a synced version now, and drop the rest.
+                                attempts.forEachIndexed { index, (other, otherAttempt) ->
+                                    if (other.hasReliableTiming) {
+                                        startSignals[index].complete(Unit)
+                                    } else {
+                                        otherAttempt.cancel()
+                                    }
+                                }
+                            }
+                            continue
                         }
                         val errorMsg = providerResult?.exceptionOrNull()?.message ?: "timeout or not found"
                         Timber.tag(TAG).w("${provider.name} failed: $errorMsg")
                     }
 
-                    Timber.tag(TAG).w("No lyrics found after checking all providers")
-                    LyricsWithProvider(LYRICS_NOT_FOUND, PROVIDER_NONE)
+                    if (plain == null) Timber.tag(TAG).w("No lyrics found after checking all providers")
+                    plain ?: LyricsWithProvider(LYRICS_NOT_FOUND, PROVIDER_NONE)
                 } finally {
                     // Stop whatever is still in flight before coroutineScope exits.
                     attempts.forEach { (_, attempt) -> attempt.cancel() }
@@ -270,6 +303,8 @@ constructor(
 
             if (result.lyrics != LYRICS_NOT_FOUND) {
                 cache.put(mediaMetadata.id, listOf(LyricsResult(result.provider, result.lyrics)))
+                // This fetch already looked for a synced version.
+                syncedChecks.add(mediaMetadata.id)
             } else {
                 // Cache negative result in session cache to prevent infinite refetching on every UI visit
                 cache.put(mediaMetadata.id, listOf(LyricsResult(PROVIDER_NONE, LYRICS_NOT_FOUND)))
@@ -277,6 +312,55 @@ constructor(
             return result
         } finally {
             finishFetching(mediaMetadata.id)
+        }
+    }
+
+    /**
+     * Looks for a synced version of plain lyrics that were saved earlier, since one is often added
+     * later. Runs once per song per app session, and never for lyrics the user edited or picked.
+     */
+    suspend fun findSyncedVersion(mediaMetadata: MediaMetadata, saved: LyricsEntity): LyricsWithProvider? {
+        val id = mediaMetadata.id
+        if (saved.provider == PROVIDER_MANUAL || lyricsHaveTimestamps(saved.lyrics) || id in syncedChecks) return null
+
+        val preferences = context.dataStore.data.first()
+        if (id in preferences[PinnedLyricsIdsKey].orEmpty()) return null
+        if (!networkConnectivity.isCurrentlyConnected()) return null
+
+        val rawArtists = mediaMetadata.artists.joinToString { it.name }
+        val (cleanedTitle, artists) = LyricsUtils.cleanTitleAndArtist(mediaMetadata.title, rawArtists)
+        val providers = resolveLyricsProviders(preferences).filter { it.hasReliableTiming && it.isEnabled(context) }
+
+        for (provider in providers) {
+            val result = withTimeoutOrNull(PER_PROVIDER_TIMEOUT_MS) {
+                provider.getLyricsWithSource(
+                    context,
+                    id,
+                    cleanedTitle,
+                    artists,
+                    mediaMetadata.duration,
+                    mediaMetadata.album?.title,
+                )
+            }?.getOrNull()
+            // Providers can swallow a cancellation, so do not count a cancelled check as done.
+            coroutineContext.ensureActive()
+
+            if (result != null && lyricsHaveTimestamps(result.lyrics)) {
+                val lyrics = LyricsUtils.filterLyricsCreditLines(result.lyrics)
+                Timber.tag(TAG).i("Found synced lyrics on ${result.sourceName} for saved plain lyrics")
+                cache.put(id, listOf(LyricsResult(result.sourceName, lyrics)))
+                return LyricsWithProvider(lyrics, result.sourceName)
+            }
+        }
+        syncedChecks.add(id)
+        return null
+    }
+
+    /** Remembers whether the user picked the provider of this song's lyrics themselves. */
+    suspend fun setPinned(mediaId: String, pinned: Boolean) {
+        context.dataStore.edit { preferences ->
+            val ids = preferences[PinnedLyricsIdsKey].orEmpty()
+            preferences[PinnedLyricsIdsKey] = if (pinned) ids + mediaId else ids - mediaId
         }
     }
 
@@ -315,7 +399,7 @@ constructor(
                         cleanedTitle,
                         artists,
                         mediaMetadata.duration,
-                        null,
+                        mediaMetadata.album?.title,
                     )
                 }
             } catch (e: CancellationException) {

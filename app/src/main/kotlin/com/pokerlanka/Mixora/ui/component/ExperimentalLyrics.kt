@@ -96,6 +96,7 @@ import com.pokerlanka.mixora.constants.LyricsTextPositionKey
 import com.pokerlanka.mixora.constants.PlayerBackgroundStyle
 import com.pokerlanka.mixora.constants.PlayerBackgroundStyleKey
 import com.pokerlanka.mixora.db.entities.LyricsEntity.Companion.LYRICS_NOT_FOUND
+import com.pokerlanka.mixora.db.entities.LyricsEntity.Companion.PROVIDER_MANUAL
 import com.pokerlanka.mixora.lyrics.LyricsResyncHelper
 import com.pokerlanka.mixora.lyrics.LyricsUtils.findActiveLineIndices
 import com.pokerlanka.mixora.lyrics.lyricsTextLooksSynced
@@ -208,7 +209,7 @@ fun ExperimentalLyrics(
     var deferredCurrentLineIndex by rememberSaveable { mutableIntStateOf(0) }
     var lastPreviewTime by rememberSaveable { mutableLongStateOf(0L) }
     var isSeeking by remember { mutableStateOf(false) }
-    val isLyricsProviderShown = lyricsEntity != null && lyricsEntity.provider != "Unknown" && lyricsEntity.provider != "Manual"
+    val isLyricsProviderShown = lyricsEntity != null && lyricsEntity.provider != "Unknown" && lyricsEntity.provider != PROVIDER_MANUAL
     var isAutoScrollEnabled by rememberSaveable { mutableStateOf(true) }
 
     var lastMainMaxSeen by remember(lyrics, lines) { mutableIntStateOf(-1) }

@@ -60,6 +60,7 @@ constructor(
                 //    timeout returns, and storing that would permanently hide lyrics the song
                 //    really has.
                 if (result.lyrics != LyricsEntity.LYRICS_NOT_FOUND && result.lyrics.isNotBlank()) {
+                    lyricsHelper.setPinned(mediaMetadata.id, pinned = selectedProvider != null)
                     database.upsert(LyricsEntity(mediaMetadata.id, result.lyrics, result.provider))
                     if (selectedProvider != null) {
                         toast("Lyrics loaded from ${result.provider}")

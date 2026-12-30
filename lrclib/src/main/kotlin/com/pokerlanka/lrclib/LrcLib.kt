@@ -10,8 +10,12 @@ import io.ktor.client.plugins.defaultRequest
 import io.ktor.client.request.get
 import io.ktor.client.request.parameter
 import io.ktor.serialization.kotlinx.json.json
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.json.Json
-import kotlin.math.abs
+
+private const val EXACT_LOOKUP_TIMEOUT_MS = 4000L
+private const val SYNCED_SEARCH_TIMEOUT_MS = 5000L
 
 object LrcLib {
     private val client by lazy {
@@ -139,53 +143,57 @@ object LrcLib {
         return results
     }
 
+    /**
+     * Looks the track up by its full signature. LRCLIB answers 404 unless everything matches, album
+     * included, so callers still need [queryLyrics] when this returns null.
+     */
+    private suspend fun findExactTrack(
+        artist: String,
+        title: String,
+        album: String?,
+        duration: Int,
+    ): Track? {
+        if (artist.isBlank() || title.isBlank() || duration <= 0) return null
+        return withTimeoutOrNull(EXACT_LOOKUP_TIMEOUT_MS) {
+            try {
+                client.get("/api/get") {
+                    parameter("artist_name", artist)
+                    parameter("track_name", title)
+                    if (!album.isNullOrBlank()) parameter("album_name", album)
+                    parameter("duration", duration)
+                }.body<Track>()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                null
+            }
+        }
+    }
+
     suspend fun getLyrics(
         title: String,
         artist: String,
         duration: Int,
         album: String? = null,
-    ) = runCatching {
+    ): Result<String> = runCatching {
         val cleanedArtist = cleanArtist(artist)
         val cleanedTitle = cleanTitle(title, artist)
-        val tracks = queryLyrics(artist, title)
+
+        val exact = findExactTrack(cleanedArtist, cleanedTitle, album, duration)
+        exact?.syncedLyrics?.takeIf { it.isNotBlank() }?.let { return@runCatching it }
+        val exactPlain = exact?.plainLyrics?.takeIf { it.isNotBlank() }
 
         // Match on duration *and* name. queryLyrics widens the search by dropping the artist when
         // the strict query comes back empty, so a duration-only pick regularly landed on a cover or
         // an unrelated same-titled song.
-        val res = tracks.bestMatchingFor(duration, cleanedTitle, cleanedArtist)?.let { track ->
-            track.syncedLyrics ?: track.plainLyrics
-        }?.let(LrcLib::Lyrics)
+        suspend fun search() = queryLyrics(artist, title).bestMatchingFor(duration, cleanedTitle, cleanedArtist)
 
-        if (res != null) {
-            return@runCatching res.text
-        } else {
-            throw IllegalStateException("Lyrics unavailable")
-        }
-    }
+        // With plain lyrics already in hand the search is only worth a short wait for a synced copy.
+        val found = if (exactPlain == null) search() else withTimeoutOrNull(SYNCED_SEARCH_TIMEOUT_MS) { search() }
 
-    @JvmInline
-    value class Lyrics(
-        val text: String,
-    ) {
-        val sentences
-            get() =
-                runCatching {
-                    buildMap {
-                        put(0L, "")
-                        text.trim().lines().filter { it.length >= 10 }.forEach {
-                            put(
-                                it[8].digitToInt() * 10L +
-                                    it[7].digitToInt() * 100 +
-                                    it[5].digitToInt() * 1000 +
-                                    it[4].digitToInt() * 10000 +
-                                    it[2].digitToInt() * 60 * 1000 +
-                                    it[1].digitToInt() * 600 * 1000,
-                                it.substring(10),
-                            )
-                        }
-                    }
-                }.getOrNull()
+        found?.syncedLyrics?.takeIf { it.isNotBlank() }
+            ?: exactPlain
+            ?: found?.plainLyrics?.takeIf { it.isNotBlank() }
+            ?: throw IllegalStateException("Lyrics unavailable")
     }
 }
-
-

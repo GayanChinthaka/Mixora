@@ -18,5 +18,8 @@ data class LyricsEntity(
 ) {
     companion object {
         const val LYRICS_NOT_FOUND = "LYRICS_NOT_FOUND"
+
+        /** Provider of lyrics the user typed or edited. */
+        const val PROVIDER_MANUAL = "Manual"
     }
 }

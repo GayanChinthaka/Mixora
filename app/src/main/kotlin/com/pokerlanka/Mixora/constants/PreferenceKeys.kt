@@ -11,6 +11,7 @@ import androidx.datastore.preferences.core.floatPreferencesKey
 import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
+import androidx.datastore.preferences.core.stringSetPreferencesKey
 import java.time.LocalDateTime
 import java.time.ZoneOffset
 
@@ -123,6 +124,8 @@ val PlaylistViewTypeKey = stringPreferencesKey("playlistViewType")
 val PlaylistEditLockKey = booleanPreferencesKey("playlistEditLock")
 val QuickPicksKey = stringPreferencesKey("discover")
 val LyricsProviderOrderKey = stringPreferencesKey("lyricsProviderOrder")
+/** Songs whose lyrics came from a provider the user picked, so they are never replaced automatically. */
+val PinnedLyricsIdsKey = stringSetPreferencesKey("pinnedLyricsIds")
 val NotFoundLyricsCleanupDoneKey = booleanPreferencesKey("notFoundLyricsCleanupDone")
 val RandomizeHomeOrderKey = booleanPreferencesKey("randomizeHomeOrder")
 

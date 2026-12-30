@@ -16,6 +16,12 @@ data class LyricsWithSource(
 interface LyricsProvider {
     val name: String
 
+    /**
+     * Whether this provider is worth asking for a synced version once plain lyrics are in hand.
+     * Automatic captions have timestamps too, but their text is often worse than plain lyrics.
+     */
+    val hasReliableTiming: Boolean get() = false
+
     fun isEnabled(context: Context): Boolean
 
     suspend fun getLyrics(

@@ -119,7 +119,7 @@ fun LyricsMenu(
                         LyricsEntity(
                             id = mediaMetadataProvider().id,
                             lyrics = it,
-                            provider = lyricsProvider()?.provider ?: "Manual",
+                            provider = LyricsEntity.PROVIDER_MANUAL,
                         ),
                     )
                 }

@@ -1,6 +1,7 @@
 package com.pokerlanka.paxsenix
 
 import android.content.Context
+import android.content.SharedPreferences
 import com.pokerlanka.paxsenix.models.AppleMusicSearchResponse
 import com.pokerlanka.paxsenix.models.LyricsResponse
 
@@ -17,8 +18,6 @@ import io.ktor.client.request.header
 import io.ktor.client.request.parameter
 import io.ktor.client.statement.bodyAsText
 import io.ktor.serialization.kotlinx.json.json
-import kotlinx.coroutines.sync.Mutex
-import kotlinx.coroutines.sync.withLock
 import kotlinx.serialization.json.Json
 import timber.log.Timber
 import java.net.URLEncoder
@@ -29,6 +28,7 @@ object Paxsenix {
     @Volatile
     private var client: HttpClient? = null
     private var appVersion: String = "Unknown"
+    private lateinit var tokenPreferences: SharedPreferences
 
     fun init(context: Context) {
         if (client != null) return // Already initialized
@@ -45,6 +45,8 @@ object Paxsenix {
             }
             
             Timber.d("Initializing Paxsenix with version: $appVersion")
+
+            tokenPreferences = context.applicationContext.getSharedPreferences("paxsenix", Context.MODE_PRIVATE)
             
             client = HttpClient(OkHttp) {
                 install(HttpTimeout) {
@@ -82,7 +84,7 @@ object Paxsenix {
     private var appleTokenManager: AppleTokenManager? = null
     private val tokenManager: AppleTokenManager
         get() = appleTokenManager ?: synchronized(this) {
-            appleTokenManager ?: AppleTokenManager(httpClient).also { appleTokenManager = it }
+            appleTokenManager ?: AppleTokenManager(httpClient, tokenPreferences).also { appleTokenManager = it }
         }
 
     private val titleCleanupPatterns = listOf(
@@ -455,56 +457,6 @@ object Paxsenix {
         } catch (e: Exception) {
             Timber.e(e, "TTML conversion failed: ${e.message}")
             ""
-        }
-    }
-
-    private class AppleTokenManager(private val httpClient: HttpClient) {
-        @Volatile
-        private var cachedToken: String? = FALLBACK_TOKEN
-        private val mutex = Mutex()
-
-        suspend fun getToken(): String {
-            cachedToken?.let { return it }
-            return mutex.withLock {
-                cachedToken?.let { return@withLock it }
-
-                try {
-                    val mainPageResponse = httpClient.get("https://beta.music.apple.com")
-                    val mainPageBody = mainPageResponse.bodyAsText()
-
-                    val indexJsRegex = Regex("""/assets/index~[^/]+\.js""")
-                    val indexJsMatch = indexJsRegex.find(mainPageBody)
-                        ?: throw Exception("Could not find index JS URL")
-
-                    val indexJsUri = indexJsMatch.value
-
-                    val indexJsResponse = httpClient.get("https://beta.music.apple.com$indexJsUri")
-                    val indexJsBody = indexJsResponse.bodyAsText()
-
-                    val tokenRegex = Regex("""eyJ[A-Za-z0-9\-_=]+\.[A-Za-z0-9\-_=]+\.[A-Za-z0-9\-_=]+""")
-                    val tokenMatch = tokenRegex.find(indexJsBody)
-                        ?: throw Exception("Could not find token")
-
-                    val token = tokenMatch.value
-                    cachedToken = token
-                    Timber.d("Fetched new Apple Music token")
-                    token
-                } catch (e: Exception) {
-                    Timber.e(e, "Error fetching Apple Music token, using fallback")
-                    cachedToken = FALLBACK_TOKEN
-                    FALLBACK_TOKEN
-                }
-            }
-        }
-
-        fun clearToken() {
-            cachedToken = null
-            Timber.d("Cleared cached Apple Music token")
-        }
-
-        companion object {
-            private const val FALLBACK_TOKEN =
-                "eyJ0eXAiOiJKV1QiLCJhbGciOiJFUzI1NiIsImtpZCI6IldlYlBsYXlLaWQifQ.eyJpc3MiOiJBTVBXZWJQbGF5IiwiaWF0IjoxNzg2MzYyMTUwLCJleHAiOjE3OTI0MTAxNTAsInJvb3RfaHR0cHNfb3JpZ2luIjpbImFwcGxlLmNvbSJdfQ.wmgvODbrLN8VxNt45wP6fxrI-U2PJhDD1Y1ZokU1ZqAKg_2F8rB30P_MwzPlQ0SyEGPXNg8Pfh7HUsO1cBv3cQ"
         }
     }
 }

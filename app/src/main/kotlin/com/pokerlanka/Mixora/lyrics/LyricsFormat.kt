@@ -6,6 +6,14 @@
 
 package com.pokerlanka.mixora.lyrics
 
+private val LRC_LINE_TIMESTAMP = Regex("""\[\d{1,2}:\d{2}\.\d{2,3}\]""")
+
+/**
+ * Whether the lyrics carry real line timestamps. Stricter than [lyricsTextLooksSynced], which also
+ * accepts plain lyrics that open with a section header such as `[Chorus]`.
+ */
+fun lyricsHaveTimestamps(lyrics: String): Boolean = LRC_LINE_TIMESTAMP.containsMatchIn(lyrics)
+
 private val LRC_TIMESTAMP_HINT = Regex("""\[\d{1,2}:\d{2}""")
 
 /**
