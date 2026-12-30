@@ -6,6 +6,12 @@
     <string name="explore">Explore</string>
     <string name="new_releases">New releases</string>
     <string name="live">LIVE</string>
+    <string name="radio_player_animation">Radio player animation</string>
+    <string name="visualizer_swell">Swell</string>
+    <string name="visualizer_mirror">Mirror</string>
+    <string name="visualizer_bars">Bars</string>
+    <string name="visualizer_wave">Wave</string>
+    <string name="visualizer_dots">Dots</string>
     <string name="station_name">Station name</string>
     <string name="my_stations">Favourites</string>
     <plurals name="n_station">

@@ -22,6 +22,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.AlertDialog
@@ -61,6 +62,8 @@ import com.pokerlanka.mixora.constants.PlayerBackgroundStyle
 import com.pokerlanka.mixora.constants.PureBlackKey
 import com.pokerlanka.mixora.constants.QuickPicks
 import com.pokerlanka.mixora.constants.QuickPicksKey
+import com.pokerlanka.mixora.constants.RadioVisualizerStyle
+import com.pokerlanka.mixora.constants.RadioVisualizerStyleKey
 import com.pokerlanka.mixora.constants.RandomizeHomeOrderKey
 import com.pokerlanka.mixora.constants.ShowCachedPlaylistKey
 import com.pokerlanka.mixora.constants.ShowDownloadedPlaylistKey
@@ -78,6 +81,9 @@ import com.pokerlanka.mixora.ui.component.DefaultDialog
 import com.pokerlanka.mixora.ui.component.EnumDialog
 import com.pokerlanka.mixora.ui.component.Material3SettingsGroup
 import com.pokerlanka.mixora.ui.component.PlayerSliderTrack
+import com.pokerlanka.mixora.ui.player.VisualizerCanvas
+import com.pokerlanka.mixora.ui.player.rememberVisualizerMotion
+import com.pokerlanka.mixora.ui.player.title
 import com.pokerlanka.mixora.ui.theme.PlayerSliderColors
 import com.pokerlanka.mixora.ui.theme.ThemePalettes
 import com.pokerlanka.mixora.ui.theme.ThemeSeedPaletteCodec
@@ -113,6 +119,7 @@ fun AppearanceSettings(navController: NavController) {
     var pureBlack by rememberPreference(PureBlackKey, defaultValue = false)
     val customThemeColor by rememberPreference(CustomThemeColorKey, defaultValue = ThemePalettes.Default.id)
     var sliderStyle by rememberEnumPreference(SliderStyleKey, defaultValue = SliderStyle.SLIM)
+    var radioVisualizerStyle by rememberEnumPreference(RadioVisualizerStyleKey, defaultValue = RadioVisualizerStyle.SWELL)
     var showMostPlaylists by rememberPreference(ShowMostStatsPlaylistsKey, defaultValue = true)
     var topLength by rememberPreference(TopSize, defaultValue = "50")
     var quickPicks by rememberEnumPreference(QuickPicksKey, defaultValue = QuickPicks.QUICK_PICKS)
@@ -121,6 +128,7 @@ fun AppearanceSettings(navController: NavController) {
     val isDark = if (darkMode == DarkMode.AUTO) isSystemInDarkTheme() else darkMode == DarkMode.ON
 
     var showSliderDialog by rememberSaveable { mutableStateOf(false) }
+    var showVisualizerDialog by rememberSaveable { mutableStateOf(false) }
     var showPlaylistsDialog by rememberSaveable { mutableStateOf(false) }
     var showTopLengthDialog by rememberSaveable { mutableStateOf(false) }
     var showQuickPicksDialog by rememberSaveable { mutableStateOf(false) }
@@ -135,6 +143,17 @@ fun AppearanceSettings(navController: NavController) {
             onDismiss = { showSliderDialog = false },
         )
     }
+    if (showVisualizerDialog) {
+        RadioVisualizerDialog(
+            current = radioVisualizerStyle,
+            onSelect = {
+                radioVisualizerStyle = it
+                showVisualizerDialog = false
+            },
+            onDismiss = { showVisualizerDialog = false },
+        )
+    }
+
     if (showPlaylistsDialog) {
         LibraryPlaylistsDialog(onDismiss = { showPlaylistsDialog = false })
     }
@@ -221,6 +240,14 @@ fun AppearanceSettings(navController: NavController) {
                             title = stringResource(R.string.player_slider_style),
                             description = stringResource(sliderStyle.title),
                             onClick = { showSliderDialog = true },
+                        ),
+                    )
+                    add(
+                        linkItem(
+                            icon = R.drawable.graphic_eq,
+                            title = stringResource(R.string.radio_player_animation),
+                            description = stringResource(radioVisualizerStyle.title),
+                            onClick = { showVisualizerDialog = true },
                         ),
                     )
                 },
@@ -410,6 +437,57 @@ private fun SliderStyleDialog(
                         style = MaterialTheme.typography.labelSmall,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun RadioVisualizerDialog(
+    current: RadioVisualizerStyle,
+    onSelect: (RadioVisualizerStyle) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    val motion = rememberVisualizerMotion(isPlaying = true, followsSound = false)
+
+    DefaultDialog(
+        onDismiss = onDismiss,
+        title = { Text(stringResource(R.string.radio_player_animation)) },
+        buttons = {
+            TextButton(onClick = onDismiss) { Text(stringResource(android.R.string.cancel)) }
+        },
+    ) {
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+            RadioVisualizerStyle.entries.forEach { style ->
+                val shape = RoundedCornerShape(16.dp)
+                Column(
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                    modifier =
+                        Modifier
+                            .fillMaxWidth()
+                            .clip(shape)
+                            .border(
+                                1.dp,
+                                if (style == current) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant,
+                                shape,
+                            ).selectable(selected = style == current, role = Role.RadioButton) { onSelect(style) }
+                            .padding(horizontal = 16.dp, vertical = 10.dp),
+                ) {
+                    VisualizerCanvas(
+                        style = style,
+                        motion = motion,
+                        contentColor = MaterialTheme.colorScheme.onSurface,
+                        modifier =
+                            Modifier
+                                .fillMaxWidth()
+                                .height(44.dp),
+                    )
+                    Text(
+                        text = stringResource(style.title),
+                        style = MaterialTheme.typography.labelSmall,
                     )
                 }
             }

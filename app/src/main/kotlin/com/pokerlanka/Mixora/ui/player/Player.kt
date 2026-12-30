@@ -148,6 +148,8 @@ import com.pokerlanka.mixora.constants.PlayerHorizontalPadding
 import com.pokerlanka.mixora.constants.SleepTimerDefaultKey
 import com.pokerlanka.mixora.constants.SleepTimerFadeOutKey
 import com.pokerlanka.mixora.constants.SleepTimerStopAfterCurrentSongKey
+import com.pokerlanka.mixora.constants.RadioVisualizerStyle
+import com.pokerlanka.mixora.constants.RadioVisualizerStyleKey
 import com.pokerlanka.mixora.constants.SliderStyle
 import com.pokerlanka.mixora.constants.SliderStyleKey
 import com.pokerlanka.mixora.db.entities.LyricsEntity
@@ -417,6 +419,7 @@ fun BottomSheetPlayer(
     val isMuted by playerConnection.isMuted.collectAsStateWithLifecycle()
 
     val sliderStyle by rememberEnumPreference(SliderStyleKey, SliderStyle.SLIM)
+    var radioVisualizerStyle by rememberEnumPreference(RadioVisualizerStyleKey, RadioVisualizerStyle.SWELL)
 
     // Cast state - safely access castConnectionHandler to prevent crashes during service lifecycle changes
     val castHandler =
@@ -1364,9 +1367,11 @@ fun BottomSheetPlayer(
                     sliderPosition = null
                 }
                 if (mediaMetadata.isRadio) {
-                    LiveLabel(
-                        color = TextBackgroundColor,
-                        modifier = Modifier.align(Alignment.CenterHorizontally),
+                    RadioVisualizer(
+                        style = radioVisualizerStyle,
+                        onStyleChange = { radioVisualizerStyle = it },
+                        isPlaying = effectiveIsPlaying && !isBuffering,
+                        contentColor = TextBackgroundColor,
                     )
                 } else {
                     Slider(
@@ -1772,33 +1777,6 @@ private fun LyricsMenuButton(
             painter = painterResource(R.drawable.more_horiz),
             contentDescription = stringResource(R.string.more_options),
             tint = color,
-        )
-    }
-}
-
-/** Stands where a song has its seek bar. */
-@Composable
-private fun LiveLabel(
-    color: Color,
-    modifier: Modifier = Modifier,
-) {
-    Row(
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        modifier =
-            modifier
-                .background(color.copy(alpha = 0.12f), CircleShape)
-                .padding(horizontal = 16.dp, vertical = 8.dp),
-    ) {
-        Box(
-            Modifier
-                .size(8.dp)
-                .background(Color(0xFFFF3B30), CircleShape),
-        )
-        Text(
-            text = stringResource(R.string.live),
-            style = MaterialTheme.typography.labelLarge,
-            color = color,
         )
     }
 }

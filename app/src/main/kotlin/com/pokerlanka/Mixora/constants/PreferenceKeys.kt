@@ -22,6 +22,7 @@ val DarkModeKey = stringPreferencesKey("darkMode")
 val PureBlackKey = booleanPreferencesKey("pureBlack")
 
 val SliderStyleKey = stringPreferencesKey("sliderStyle")
+val RadioVisualizerStyleKey = stringPreferencesKey("radioVisualizerStyle")
 val SwipeToRemoveSongKey = booleanPreferencesKey("SwipeToRemoveSong")
 val CropAlbumArtKey = booleanPreferencesKey("cropAlbumArt")
 val PauseOnMute = booleanPreferencesKey("pauseOnMute")
@@ -32,6 +33,15 @@ enum class SliderStyle {
     SLIM,
     BALL,
     LINE,
+}
+
+/** What moves in place of the seek bar while a station plays. */
+enum class RadioVisualizerStyle {
+    SWELL,
+    MIRROR,
+    BARS,
+    WAVE,
+    DOTS,
 }
 
 const val SYSTEM_DEFAULT = "SYSTEM_DEFAULT"
