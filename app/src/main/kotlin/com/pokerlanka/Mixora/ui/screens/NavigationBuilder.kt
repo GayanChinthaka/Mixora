@@ -41,6 +41,7 @@ import com.pokerlanka.mixora.ui.screens.recognition.RecognitionHistoryScreen
 import com.pokerlanka.mixora.ui.screens.recognition.RecognitionScreen
 import com.pokerlanka.mixora.ui.screens.search.OnlineSearchResult
 import com.pokerlanka.mixora.ui.screens.search.SearchScreen
+import com.pokerlanka.mixora.ui.screens.settings.AboutScreen
 import com.pokerlanka.mixora.ui.screens.settings.AccountSettings
 import com.pokerlanka.mixora.ui.screens.settings.AiIntegrationSettings
 import com.pokerlanka.mixora.ui.screens.settings.AndroidAutoSettings
@@ -341,6 +342,10 @@ fun NavGraphBuilder.navigationBuilder(
 
     page("settings/updates") {
         UpdateScreen(navController)
+    }
+
+    page("settings/about") {
+        AboutScreen(navController)
     }
 
     page("login") {

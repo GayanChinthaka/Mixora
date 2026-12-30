@@ -30,7 +30,8 @@ private enum class SettingsSubject(
     STORAGE(R.drawable.storage, R.string.settings_storage, R.string.settings_storage_desc, "settings/storage"),
     ANDROID_AUTO(R.drawable.ic_android_auto, R.string.android_auto, R.string.settings_android_auto_desc, "settings/android_auto"),
     BACKUP(R.drawable.restore, R.string.settings_backup, R.string.settings_backup_desc, "settings/backup_restore"),
-    UPDATES(R.drawable.update, R.string.settings_updates, R.string.settings_updates_desc, "settings/updates"),
+    UPDATES(R.drawable.update, R.string.updates, R.string.settings_updates_desc, "settings/updates"),
+    ABOUT(R.drawable.info, R.string.about, R.string.settings_about_desc, "settings/about"),
 }
 
 @Composable
@@ -46,7 +47,7 @@ fun SettingsScreen(navController: NavController) {
             listOf(SettingsSubject.ACCOUNT),
             listOf(SettingsSubject.APPEARANCE, SettingsSubject.PLAYER, SettingsSubject.LYRICS, SettingsSubject.MUSIC),
             listOfNotNull(SettingsSubject.STORAGE, SettingsSubject.ANDROID_AUTO.takeIf { hasAndroidAuto }),
-            listOf(SettingsSubject.BACKUP, SettingsSubject.UPDATES),
+            listOf(SettingsSubject.BACKUP, SettingsSubject.UPDATES, SettingsSubject.ABOUT),
         )
 
     SettingsPage(stringResource(R.string.settings), navController) {

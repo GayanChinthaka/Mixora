@@ -8,8 +8,6 @@ package com.pokerlanka.mixora.ui.screens.settings
 
 import android.content.Intent
 import android.net.Uri
-import android.os.Build
-import android.provider.Settings
 import android.widget.Toast
 import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.layout.Arrangement
@@ -28,6 +26,7 @@ import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ElevatedCard
 import androidx.compose.material3.Icon
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
@@ -41,24 +40,22 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation.NavController
-import coil3.compose.AsyncImage
 import com.pokerlanka.mixora.BuildConfig
 import com.pokerlanka.mixora.R
-import com.pokerlanka.mixora.constants.AppConstants
 import com.pokerlanka.mixora.constants.CheckForUpdatesKey
 import com.pokerlanka.mixora.constants.LastUpdateCheckTimeKey
 import com.pokerlanka.mixora.ui.component.Material3SettingsGroup
-import com.pokerlanka.mixora.ui.component.Material3SettingsItem
 import com.pokerlanka.mixora.utils.ReleaseInfo
+import com.pokerlanka.mixora.utils.UpdateInstaller
+import com.pokerlanka.mixora.utils.UpdateState
 import com.pokerlanka.mixora.utils.Updater
 import com.pokerlanka.mixora.utils.rememberPreference
 import kotlinx.coroutines.launch
@@ -82,6 +79,7 @@ fun UpdateScreen(
 
     var isChecking by remember { mutableStateOf(false) }
     var latestRelease by remember { mutableStateOf<ReleaseInfo?>(null) }
+    val updateState by UpdateInstaller.state.collectAsStateWithLifecycle()
     var checkError by remember { mutableStateOf<String?>(null) }
 
     val isUpdateAvailable = remember(latestRelease) {
@@ -122,7 +120,12 @@ fun UpdateScreen(
         checkForUpdates(silent = true)
     }
 
-    SettingsPage(stringResource(R.string.settings_updates), navController) {
+    LaunchedEffect(latestRelease) {
+        val release = latestRelease ?: return@LaunchedEffect
+        if (isUpdateAvailable) release.apk?.let { UpdateInstaller.findDownloaded(context, release, it) }
+    }
+
+    SettingsPage(stringResource(R.string.updates), navController) {
         ElevatedCard(
             shape = RoundedCornerShape(24.dp),
             colors = CardDefaults.elevatedCardColors(
@@ -221,23 +224,7 @@ fun UpdateScreen(
                         verticalArrangement = Arrangement.spacedBy(10.dp),
                         horizontalAlignment = Alignment.CenterHorizontally
                     ) {
-                        Button(
-                            onClick = {
-                                val downloadUrl = latestRelease?.downloadUrl ?: latestRelease?.htmlUrl ?: Updater.GITHUB_RELEASES_URL
-                                val intent = Intent(Intent.ACTION_VIEW, Uri.parse(downloadUrl))
-                                context.startActivity(intent)
-                            },
-                            shape = RoundedCornerShape(12.dp),
-                            modifier = Modifier.fillMaxWidth()
-                        ) {
-                            Icon(
-                                painter = painterResource(R.drawable.download),
-                                contentDescription = null,
-                                modifier = Modifier.size(18.dp)
-                            )
-                            Spacer(Modifier.width(8.dp))
-                            Text(stringResource(R.string.download_update))
-                        }
+                        latestRelease?.let { UpdateButton(it, updateState) }
 
                         OutlinedButton(
                             onClick = { checkForUpdates(silent = false) },
@@ -274,74 +261,83 @@ fun UpdateScreen(
 
         Material3SettingsGroup(
             items =
-                buildList {
-                    add(
-                        switchItem(
-                            icon = R.drawable.sync,
-                            title = stringResource(R.string.check_for_updates),
-                            description = stringResource(R.string.auto_check_updates_desc),
-                            checked = autoCheckUpdates,
-                            onCheckedChange = onAutoCheckUpdatesChange,
-                        ),
-                    )
-                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-                        add(
-                            linkItem(
-                                icon = R.drawable.link,
-                                title = stringResource(R.string.default_links),
-                                description = stringResource(R.string.settings_links_desc),
-                                onClick = {
-                                    try {
-                                        context.startActivity(
-                                            Intent(
-                                                Settings.ACTION_APP_OPEN_BY_DEFAULT_SETTINGS,
-                                                Uri.parse("package:${context.packageName}"),
-                                            ).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
-                                        )
-                                    } catch (e: Exception) {
-                                        Toast.makeText(context, R.string.open_app_settings_error, Toast.LENGTH_LONG).show()
-                                    }
-                                },
-                            ),
-                        )
-                    }
-                },
-        )
-
-        Material3SettingsGroup(
-            title = stringResource(R.string.about),
-            items =
                 listOf(
-                    Material3SettingsItem(
-                        leadingContent = {
-                            val fallback = painterResource(R.drawable.person)
-                            AsyncImage(
-                                model = AppConstants.DEVELOPER_AVATAR_URL,
-                                contentDescription = null,
-                                contentScale = ContentScale.Crop,
-                                placeholder = fallback,
-                                fallback = fallback,
-                                error = fallback,
-                                modifier = Modifier.size(40.dp).clip(CircleShape),
-                            )
-                        },
-                        title = { Text(AppConstants.DEVELOPER_NAME) },
-                        description = { Text(stringResource(R.string.developer)) },
-                    ),
-                    Material3SettingsItem(
-                        icon = painterResource(R.drawable.business),
-                        title = { Text(AppConstants.COMPANY_NAME) },
-                        description = { Text(stringResource(R.string.company)) },
+                    switchItem(
+                        icon = R.drawable.sync,
+                        title = stringResource(R.string.check_for_updates),
+                        description = stringResource(R.string.auto_check_updates_desc),
+                        checked = autoCheckUpdates,
+                        onCheckedChange = onAutoCheckUpdatesChange,
                     ),
                 ),
         )
+    }
+}
 
+/** The one thing to do next: download, cancel or install. */
+@Composable
+private fun UpdateButton(
+    release: ReleaseInfo,
+    state: UpdateState,
+) {
+    val context = LocalContext.current
+    val shape = RoundedCornerShape(12.dp)
+
+    if (state is UpdateState.Downloading) {
         Text(
-            text = AppConstants.COPYRIGHT_TEXT,
-            style = MaterialTheme.typography.labelSmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            textAlign = TextAlign.Center,
+            text = stringResource(R.string.downloading_update, state.percent),
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onPrimaryContainer,
+        )
+        LinearProgressIndicator(
+            progress = { state.percent / 100f },
             modifier = Modifier.fillMaxWidth(),
+        )
+        OutlinedButton(
+            onClick = UpdateInstaller::cancelDownload,
+            shape = shape,
+            modifier = Modifier.fillMaxWidth(),
+        ) {
+            Text(stringResource(R.string.cancel))
+        }
+        return
+    }
+
+    if (state is UpdateState.Failed) {
+        Text(
+            text = stringResource(state.message),
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.error,
+            textAlign = TextAlign.Center,
+        )
+    }
+    Button(
+        onClick = {
+            val apk = release.apk
+            if (apk != null) {
+                UpdateInstaller.start(context, release, apk)
+            } else {
+                context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(release.htmlUrl)))
+            }
+        },
+        enabled = state != UpdateState.Installing,
+        shape = shape,
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        Icon(
+            painter = painterResource(R.drawable.download),
+            contentDescription = null,
+            modifier = Modifier.size(18.dp),
+        )
+        Spacer(Modifier.width(8.dp))
+        Text(
+            stringResource(
+                when (state) {
+                    UpdateState.Ready -> R.string.install_update
+                    UpdateState.Installing -> R.string.installing_update
+                    else -> R.string.download_update
+                },
+            ),
         )
     }
 }

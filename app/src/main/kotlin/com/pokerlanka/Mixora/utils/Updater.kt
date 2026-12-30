@@ -13,7 +13,6 @@ import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
-import android.net.Uri
 import android.os.Build
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
@@ -40,7 +39,14 @@ data class ReleaseInfo(
     val body: String?,
     val publishedAt: String,
     val htmlUrl: String,
-    val downloadUrl: String? = null,
+    /** Null while the release has no app file yet, or GitHub gives no checksum for it. */
+    val apk: ReleaseApk? = null,
+)
+
+data class ReleaseApk(
+    val url: String,
+    val size: Long,
+    val sha256: String,
 )
 
 object Updater {
@@ -48,7 +54,7 @@ object Updater {
     const val GITHUB_RELEASES_URL = "https://github.com/$GITHUB_REPO/releases"
     private const val UPDATE_NOTIFICATION_ID = 2026
 
-    private val httpClient = OkHttpClient.Builder()
+    internal val httpClient = OkHttpClient.Builder()
         .connectTimeout(15, TimeUnit.SECONDS)
         .readTimeout(15, TimeUnit.SECONDS)
         .build()
@@ -122,14 +128,21 @@ object Updater {
                         val publishedAt = json.optString("published_at")
                         val htmlUrl = json.optString("html_url", GITHUB_RELEASES_URL)
 
-                        var apkDownloadUrl: String? = null
+                        var apk: ReleaseApk? = null
                         val assets = json.optJSONArray("assets")
                         if (assets != null) {
                             for (i in 0 until assets.length()) {
                                 val asset = assets.getJSONObject(i)
                                 val assetName = asset.optString("name")
                                 if (assetName.endsWith(".apk", ignoreCase = true)) {
-                                    apkDownloadUrl = asset.optString("browser_download_url")
+                                    val digest = asset.optString("digest")
+                                    if (digest.startsWith("sha256:")) {
+                                        apk = ReleaseApk(
+                                            url = asset.getString("browser_download_url"),
+                                            size = asset.getLong("size"),
+                                            sha256 = digest.removePrefix("sha256:"),
+                                        )
+                                    }
                                     break
                                 }
                             }
@@ -142,7 +155,7 @@ object Updater {
                                 body = releaseBody,
                                 publishedAt = publishedAt,
                                 htmlUrl = htmlUrl,
-                                downloadUrl = apkDownloadUrl ?: htmlUrl
+                                apk = apk,
                             )
                         )
                     }
@@ -222,20 +235,36 @@ object Updater {
         }
     }
 
-    fun showUpdateNotification(context: Context, release: ReleaseInfo) {
-        val notificationManager = context.getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && notificationManager != null) {
-            val channel = NotificationChannel(
-                "updates",
-                context.getString(R.string.update_channel_name),
-                NotificationManager.IMPORTANCE_HIGH
-            ).apply {
-                description = context.getString(R.string.update_channel_desc)
-                enableLights(true)
-                enableVibration(true)
-            }
-            notificationManager.createNotificationChannel(channel)
+    private fun showUpdateNotification(context: Context, release: ReleaseInfo) {
+        notify(
+            context = context,
+            title = context.getString(R.string.update_available_title),
+            text = "Mixora ${release.tagName} is available. Tap to view and update.",
+            openIntent = Intent(context, MainActivity::class.java).setAction(MainActivity.ACTION_UPDATES),
+        )
+    }
+
+    /** The app closes when it is replaced, so this is the way back in. */
+    fun showUpdatedNotification(context: Context) {
+        notify(
+            context = context,
+            title = context.getString(R.string.updated_title, BuildConfig.VERSION_NAME),
+            text = context.getString(R.string.updated_desc),
+            openIntent = Intent(context, MainActivity::class.java),
+        )
+    }
+
+    private fun notify(context: Context, title: String, text: String, openIntent: Intent) {
+        val channel = NotificationChannel(
+            "updates",
+            context.getString(R.string.update_channel_name),
+            NotificationManager.IMPORTANCE_HIGH
+        ).apply {
+            description = context.getString(R.string.update_channel_desc)
+            enableLights(true)
+            enableVibration(true)
         }
+        NotificationManagerCompat.from(context).createNotificationChannel(channel)
 
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
             if (ContextCompat.checkSelfPermission(
@@ -248,30 +277,13 @@ object Updater {
             }
         }
 
-        val openAppIntent = Intent(context, MainActivity::class.java).apply {
-            action = MainActivity.ACTION_UPDATES
-            flags = Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP
-        }
+        openIntent.flags = Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP
         val contentPendingIntent = PendingIntent.getActivity(
             context,
             0,
-            openAppIntent,
+            openIntent,
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
-
-        val downloadUrl = release.downloadUrl ?: release.htmlUrl
-        val downloadIntent = Intent(Intent.ACTION_VIEW, Uri.parse(downloadUrl)).apply {
-            flags = Intent.FLAG_ACTIVITY_NEW_TASK
-        }
-        val downloadPendingIntent = PendingIntent.getActivity(
-            context,
-            1,
-            downloadIntent,
-            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
-        )
-
-        val title = context.getString(R.string.update_available_title)
-        val text = "Mixora ${release.tagName} is available. Tap to view and update."
 
         val notification = NotificationCompat.Builder(context, "updates")
             .setSmallIcon(R.drawable.small_icon)
@@ -282,16 +294,10 @@ object Updater {
             .setDefaults(NotificationCompat.DEFAULT_ALL)
             .setAutoCancel(true)
             .setContentIntent(contentPendingIntent)
-            .addAction(
-                R.drawable.download,
-                "Download",
-                downloadPendingIntent
-            )
             .build()
 
         runCatching {
             NotificationManagerCompat.from(context).notify(UPDATE_NOTIFICATION_ID, notification)
-            Timber.i("Updater: Update notification posted successfully for ${release.tagName}")
         }.onFailure {
             Timber.w(it, "Updater: Failed to post update notification")
         }

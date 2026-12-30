@@ -33,6 +33,7 @@ import com.pokerlanka.mixora.BuildConfig
 import com.pokerlanka.mixora.constants.*
 import com.pokerlanka.mixora.di.ApplicationScope
 import com.pokerlanka.mixora.utils.CrashHandler
+import com.pokerlanka.mixora.utils.UpdateInstaller
 import com.pokerlanka.mixora.utils.YTPlayerUtils
 import com.pokerlanka.mixora.utils.cipher.CipherDeobfuscator
 import com.pokerlanka.mixora.utils.dataStore
@@ -105,6 +106,8 @@ class App :
 
         // Initialize cipher deobfuscator for WEB_REMIX streaming
         CipherDeobfuscator.initialize(this)
+
+        applicationScope.launch(Dispatchers.IO) { UpdateInstaller.deleteLeftovers(this@App) }
 
         // تهيئة إعدادات التطبيق عند الإقلاع
         applicationScope.launch {

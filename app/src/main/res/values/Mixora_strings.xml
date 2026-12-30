@@ -554,7 +554,8 @@
     <string name="settings_storage_desc">Downloads and cached songs</string>
     <string name="settings_backup_desc">Backup, restore and history</string>
     <string name="settings_links_desc">Open supported links in app</string>
-    <string name="settings_updates_desc">App version, updates and links</string>
+    <string name="settings_updates_desc">App version and automatic updates</string>
+    <string name="settings_about_desc">Version, developer and company</string>
 
     <!-- Account & Login UI Strings -->
     <string name="show_more_content_desc">Show more content on home and search</string>
@@ -563,11 +564,20 @@
     <string name="advanced_login">Advanced Login</string>
 
     <!-- About & Updates -->
+    <string name="version_name">Version %1$s</string>
     <string name="developer">Developer</string>
     <string name="company">Company</string>
     <string name="app_up_to_date">Mixora is up to date!</string>
     <string name="could_not_fetch_updates">Could not fetch updates</string>
     <string name="download_update">Download Update</string>
+    <string name="install_update">Install</string>
+    <string name="installing_update">Installing…</string>
+    <string name="downloading_update">Downloading… %1$d%%</string>
+    <string name="update_download_failed">The update could not be downloaded. Try again.</string>
+    <string name="update_no_space">There is not enough space for the update</string>
+    <string name="update_refused">Android could not install this update</string>
+    <string name="updated_title">Mixora is now %1$s</string>
+    <string name="updated_desc">The update is installed. Tap to open.</string>
     <string name="auto_check_updates_desc">Periodically check for updates and notify when a new version is available</string>
 
     <!-- Search -->
@@ -597,7 +607,7 @@
     <string name="settings_music_desc">Country, what to hide and playlist import</string>
     <string name="settings_storage">Downloads and storage</string>
     <string name="settings_backup">Backup and privacy</string>
-    <string name="settings_updates">Updates and about</string>
+    <string name="updates">Updates</string>
     <string name="endless_music">Endless music</string>
     <string name="endless_music_desc">Keep playing similar songs when the queue ends</string>
     <string name="swipe_to_change_song">Swipe to change song</string>
