@@ -15,22 +15,21 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.systemBars
@@ -39,18 +38,13 @@ import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Checkbox
-import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Slider
-import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
@@ -62,7 +56,6 @@ import androidx.compose.material3.rememberSwipeToDismissBoxState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -86,7 +79,6 @@ import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
-import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
@@ -97,15 +89,11 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.lifecycle.Lifecycle
-import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import androidx.lifecycle.repeatOnLifecycle
 import androidx.media3.common.Player
 import androidx.media3.common.Timeline
 import androidx.media3.exoplayer.source.ShuffleOrder.DefaultShuffleOrder
@@ -114,8 +102,6 @@ import com.pokerlanka.mixora.LocalDatabase
 import com.pokerlanka.mixora.LocalPlayerConnection
 import com.pokerlanka.mixora.R
 import com.pokerlanka.mixora.constants.EndlessMusicKey
-import com.pokerlanka.mixora.constants.SliderStyle
-import com.pokerlanka.mixora.constants.SliderStyleKey
 import com.pokerlanka.mixora.constants.SwipeToRemoveSongKey
 import com.pokerlanka.mixora.extensions.QueueRemoval
 import com.pokerlanka.mixora.extensions.metadata
@@ -129,10 +115,7 @@ import com.pokerlanka.mixora.playback.PlayerConnection
 import com.pokerlanka.mixora.ui.component.BottomSheetState
 import com.pokerlanka.mixora.ui.component.LocalBottomSheetPageState
 import com.pokerlanka.mixora.ui.component.LocalMenuState
-import com.pokerlanka.mixora.ui.component.PlayerSliderTrack
 import com.pokerlanka.mixora.ui.component.PlayingIndicatorBox
-import com.pokerlanka.mixora.ui.component.auroraBackground
-import com.pokerlanka.mixora.ui.component.frostedSurface
 import com.pokerlanka.mixora.ui.menu.AddToPlaylistDialog
 import com.pokerlanka.mixora.ui.menu.QueueMenu
 import com.pokerlanka.mixora.ui.menu.SelectionMediaMetadataMenu
@@ -141,10 +124,8 @@ import com.pokerlanka.mixora.ui.utils.ShowMediaInfo
 import com.pokerlanka.mixora.ui.utils.resize
 import com.pokerlanka.mixora.utils.joinByBullet
 import com.pokerlanka.mixora.utils.makeTimeString
-import com.pokerlanka.mixora.utils.rememberEnumPreference
 import com.pokerlanka.mixora.utils.rememberPreference
 import kotlinx.coroutines.Job
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import sh.calvin.reorderable.ReorderableItem
@@ -162,52 +143,34 @@ private const val PLAYED_ALPHA = 0.5f
 /** Video thumbnails in these sizes are 4:3 pictures with black bars above and below. */
 private val BARRED_THUMBNAIL = Regex("""ytimg\.com/.*/(?:hq|sd)?default\.jpg""")
 
-private enum class QueueTab(
-    @get:DrawableRes val icon: Int,
-    val label: Int,
-) {
-    PLAYER(R.drawable.music_note, R.string.player),
-    LYRICS(R.drawable.lyrics, R.string.lyrics),
-    QUEUE(R.drawable.queue_music, R.string.queue),
-}
-
 /**
- * The open queue: the songs, with the one that plays lit up, and the controls, on the same lit
- * ground as Home. Lying down, the controls move to the side of the list.
+ * The queue: the songs, with the one that plays lit up. The player shows it in place of the
+ * artwork, above its own controls.
  */
 @Composable
 fun QueuePage(
-    state: BottomSheetState,
     playerBottomSheetState: BottomSheetState,
-    onShowLyrics: () -> Unit,
     modifier: Modifier = Modifier,
+    showTopBar: Boolean = true,
 ) {
     val playerConnection = LocalPlayerConnection.current ?: return
-    val mediaMetadata by playerConnection.mediaMetadata.collectAsStateWithLifecycle()
     val snackbarHostState = remember { SnackbarHostState() }
 
-    val controls: @Composable () -> Unit = {
-        mediaMetadata?.let { metadata ->
-            QueueControls(
-                mediaMetadata = metadata,
-                playerConnection = playerConnection,
-                onTab = { tab ->
-                    when (tab) {
-                        QueueTab.PLAYER -> state.collapseSoft()
-                        QueueTab.LYRICS -> {
-                            state.collapseSoft()
-                            onShowLyrics()
-                        }
-                        QueueTab.QUEUE -> Unit
-                    }
-                },
-            )
+    Column(
+        modifier =
+            modifier
+                .fillMaxSize()
+                .windowInsetsPadding(WindowInsets.systemBars.only(WindowInsetsSides.Top)),
+    ) {
+        if (showTopBar) {
+            QueueTopBar(playerConnection, onClose = playerBottomSheetState::collapseSoft)
         }
-    }
-    val list: @Composable (Modifier) -> Unit = { listModifier ->
-        Box(listModifier) {
+        Box(
+            Modifier
+                .weight(1f)
+                .fillMaxWidth(),
+        ) {
             UpNext(
-                state = state,
                 playerBottomSheetState = playerBottomSheetState,
                 playerConnection = playerConnection,
                 snackbarHostState = snackbarHostState,
@@ -216,44 +179,6 @@ fun QueuePage(
                 hostState = snackbarHostState,
                 modifier = Modifier.align(Alignment.BottomCenter),
             )
-        }
-    }
-
-    BoxWithConstraints(
-        modifier =
-            modifier
-                .fillMaxSize()
-                .auroraBackground()
-                .windowInsetsPadding(WindowInsets.systemBars),
-    ) {
-        if (maxWidth > maxHeight) {
-            Row(Modifier.fillMaxSize()) {
-                Column(
-                    verticalArrangement = Arrangement.SpaceBetween,
-                    modifier =
-                        Modifier
-                            .weight(1f)
-                            .fillMaxHeight(),
-                ) {
-                    QueueTopBar(playerConnection, onClose = state::collapseSoft)
-                    controls()
-                }
-                list(
-                    Modifier
-                        .weight(1.15f)
-                        .fillMaxHeight(),
-                )
-            }
-        } else {
-            Column(Modifier.fillMaxSize()) {
-                QueueTopBar(playerConnection, onClose = state::collapseSoft)
-                list(
-                    Modifier
-                        .weight(1f)
-                        .fillMaxWidth(),
-                )
-                controls()
-            }
         }
     }
 }
@@ -307,7 +232,6 @@ private fun QueueTopBar(
 
 @Composable
 private fun UpNext(
-    state: BottomSheetState,
     playerBottomSheetState: BottomSheetState,
     playerConnection: PlayerConnection,
     snackbarHostState: SnackbarHostState,
@@ -330,7 +254,7 @@ private fun UpNext(
 
     val currentUid = queueWindows.getOrNull(currentWindowIndex)?.uid
     // The list as the finger sees it while a song is being dragged.
-    val windows = remember { mutableStateListOf<Timeline.Window>() }
+    val windows = remember { queueWindows.toMutableStateList() }
     LaunchedEffect(queueWindows) {
         windows.clear()
         windows.addAll(queueWindows)
@@ -353,7 +277,7 @@ private fun UpNext(
         BackHandler(onBack = exitSelection)
     }
 
-    val lazyListState = rememberLazyListState()
+    val lazyListState = rememberLazyListState(initialFirstVisibleItemIndex = currentWindowIndex.coerceAtLeast(0))
     var dragged by remember { mutableStateOf<Pair<Int, Int>?>(null) }
     val reorderableState =
         rememberReorderableLazyListState(lazyListState) { from, to ->
@@ -469,15 +393,13 @@ private fun UpNext(
             }
         }
 
-        val dismissConnection = remember(state) { state.preUpPostDownNestedScrollConnection }
         LazyColumn(
             state = lazyListState,
             contentPadding = PaddingValues(top = 4.dp, bottom = 24.dp),
             modifier =
                 Modifier
                     .fillMaxSize()
-                    .fadingBottom(28.dp)
-                    .nestedScroll(dismissConnection),
+                    .fadingBottom(28.dp),
         ) {
             itemsIndexed(
                 items = windows,
@@ -512,7 +434,7 @@ private fun UpNext(
                             mediaMetadata = metadata,
                             isCurrent = isCurrent,
                             isPlaying = isCurrent && isPlaying,
-                            isLoading = isCurrent && playbackState == Player.STATE_BUFFERING,
+                            isLoading = isCurrent && isLoading(playbackState, isPlaying),
                             isLifted = isDragging,
                             isPlayed = index < currentWindowIndex && !inSelectMode,
                             onClick = {
@@ -622,6 +544,10 @@ private fun PlayerConnection.playFromQueue(window: Timeline.Window) {
         }
     } else {
         player.seekToDefaultPosition(window.firstPeriodIndex)
+        // After a song that failed the player is idle, and would wait forever without this.
+        if (player.playbackState == Player.STATE_IDLE) {
+            player.prepare()
+        }
         player.playWhenReady = true
     }
 }
@@ -945,260 +871,8 @@ private fun RowButton(
     }
 }
 
-@Composable
-private fun QueueControls(
-    mediaMetadata: MediaMetadata,
-    playerConnection: PlayerConnection,
-    onTab: (QueueTab) -> Unit,
-) {
-    val scheme = MaterialTheme.colorScheme
-    val isPlaying by playerConnection.isEffectivelyPlaying.collectAsStateWithLifecycle()
-    val playbackState by playerConnection.playbackState.collectAsStateWithLifecycle()
-    val repeatMode by playerConnection.repeatMode.collectAsStateWithLifecycle()
-    val shuffleModeEnabled by playerConnection.shuffleModeEnabled.collectAsStateWithLifecycle()
-    val canSkipPrevious by playerConnection.canSkipPrevious.collectAsStateWithLifecycle()
-    val canSkipNext by playerConnection.canSkipNext.collectAsStateWithLifecycle()
-
-    Column(
-        modifier =
-            Modifier
-                .fillMaxWidth()
-                .padding(horizontal = PagePadding)
-                .padding(top = 4.dp, bottom = 10.dp),
-    ) {
-        if (!mediaMetadata.isRadio) {
-            QueueSeekBar(mediaMetadata, playerConnection)
-        }
-
-        Row(
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically,
-            modifier = Modifier.fillMaxWidth(),
-        ) {
-            ControlButton(
-                icon = R.drawable.shuffle,
-                description = stringResource(R.string.shuffle),
-                iconSize = 22.dp,
-                tint = if (shuffleModeEnabled) scheme.primary else scheme.onSurfaceVariant,
-                onClick = playerConnection::toggleShuffleMode,
-            )
-            ControlButton(
-                icon = R.drawable.skip_previous,
-                description = stringResource(R.string.previous),
-                iconSize = 34.dp,
-                enabled = canSkipPrevious,
-                onClick = playerConnection::seekToPrevious,
-            )
-            Box(
-                contentAlignment = Alignment.Center,
-                modifier =
-                    Modifier
-                        .size(62.dp)
-                        .clip(CircleShape)
-                        .background(scheme.onSurface)
-                        .clickable(role = Role.Button) {
-                            if (playbackState == Player.STATE_ENDED && !playerConnection.isCastingNow()) {
-                                playerConnection.player.seekTo(0, 0)
-                                playerConnection.player.playWhenReady = true
-                            } else {
-                                playerConnection.togglePlayPause()
-                            }
-                        },
-            ) {
-                if (playbackState == Player.STATE_BUFFERING) {
-                    CircularProgressIndicator(
-                        color = scheme.surface,
-                        strokeWidth = 3.dp,
-                        modifier = Modifier.size(28.dp),
-                    )
-                } else {
-                    val showPause = isPlaying && playbackState != Player.STATE_ENDED
-                    Icon(
-                        painter = painterResource(if (showPause) R.drawable.pause else R.drawable.play),
-                        contentDescription = stringResource(if (showPause) R.string.pause else R.string.play),
-                        tint = scheme.surface,
-                        modifier = Modifier.size(32.dp),
-                    )
-                }
-            }
-            ControlButton(
-                icon = R.drawable.skip_next,
-                description = stringResource(R.string.next),
-                iconSize = 34.dp,
-                enabled = canSkipNext,
-                onClick = playerConnection::seekToNext,
-            )
-            ControlButton(
-                icon = if (repeatMode == Player.REPEAT_MODE_ONE) R.drawable.repeat_one else R.drawable.repeat,
-                description =
-                    stringResource(
-                        when (repeatMode) {
-                            Player.REPEAT_MODE_ONE -> R.string.repeat_mode_one
-                            Player.REPEAT_MODE_ALL -> R.string.repeat_mode_all
-                            else -> R.string.repeat_mode_off
-                        },
-                    ),
-                iconSize = 22.dp,
-                tint = if (repeatMode == Player.REPEAT_MODE_OFF) scheme.onSurfaceVariant else scheme.primary,
-                onClick = playerConnection::toggleRepeatMode,
-            )
-        }
-
-        Spacer(Modifier.height(12.dp))
-
-        QueueTabs(
-            tabs = if (mediaMetadata.isRadio) QueueTab.entries - QueueTab.LYRICS else QueueTab.entries,
-            onTab = onTab,
-        )
-    }
-}
-
-private fun PlayerConnection.isCastingNow() = service.castConnectionHandler?.isCasting?.value == true
-
-@Composable
-private fun ControlButton(
-    @DrawableRes icon: Int,
-    description: String,
-    iconSize: Dp,
-    onClick: () -> Unit,
-    enabled: Boolean = true,
-    tint: Color = MaterialTheme.colorScheme.onSurface,
-) {
-    IconButton(onClick = onClick, enabled = enabled, modifier = Modifier.size(50.dp)) {
-        Icon(
-            painter = painterResource(icon),
-            contentDescription = description,
-            tint = if (enabled) tint else tint.copy(alpha = 0.35f),
-            modifier = Modifier.size(iconSize),
-        )
-    }
-}
-
-/** Reads the position by itself, so that only the bar is drawn again while a song plays. */
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
-private fun QueueSeekBar(
-    mediaMetadata: MediaMetadata,
-    playerConnection: PlayerConnection,
-) {
-    val sliderStyle by rememberEnumPreference(SliderStyleKey, SliderStyle.SLIM)
-    val lifecycleOwner = LocalLifecycleOwner.current
-    var position by remember { mutableLongStateOf(0L) }
-    var duration by remember(mediaMetadata.id) {
-        mutableLongStateOf(mediaMetadata.duration.coerceAtLeast(0) * 1000L)
-    }
-    var dragPosition by remember(mediaMetadata.id) { mutableStateOf<Long?>(null) }
-    // A Cast device reports the old position for a moment after a seek.
-    var holdUntil by remember { mutableLongStateOf(0L) }
-
-    LaunchedEffect(mediaMetadata.id, lifecycleOwner) {
-        lifecycleOwner.repeatOnLifecycle(Lifecycle.State.STARTED) {
-            while (isActive) {
-                val castHandler = playerConnection.service.castConnectionHandler
-                if (castHandler?.isCasting?.value == true) {
-                    if (System.currentTimeMillis() >= holdUntil) position = castHandler.castPosition.value
-                    castHandler.castDuration.value.takeIf { it > 0 }?.let { duration = it }
-                } else {
-                    position = playerConnection.player.currentPosition
-                    playerConnection.player.duration.takeIf { it > 0 }?.let { duration = it }
-                }
-                delay(500)
-            }
-        }
-    }
-
-    val scheme = MaterialTheme.colorScheme
-    val shown = (dragPosition ?: position).coerceIn(0L, duration.coerceAtLeast(0L))
-    Column {
-        Slider(
-            value = shown.toFloat(),
-            valueRange = 0f..duration.coerceAtLeast(1L).toFloat(),
-            onValueChange = { dragPosition = it.toLong() },
-            onValueChangeFinished = {
-                dragPosition?.let {
-                    position = it
-                    holdUntil = System.currentTimeMillis() + 1500
-                    playerConnection.seekTo(it)
-                }
-                dragPosition = null
-            },
-            thumb = { Spacer(Modifier.size(0.dp)) },
-            track = { sliderState ->
-                PlayerSliderTrack(
-                    sliderState = sliderState,
-                    colors =
-                        SliderDefaults.colors(
-                            activeTrackColor = scheme.onSurface,
-                            inactiveTrackColor = scheme.onSurface.copy(alpha = 0.20f),
-                            thumbColor = scheme.onSurface,
-                        ),
-                    style = sliderStyle,
-                )
-            },
-            modifier = Modifier.height(28.dp),
-        )
-        Row(
-            horizontalArrangement = Arrangement.SpaceBetween,
-            modifier = Modifier.fillMaxWidth(),
-        ) {
-            Text(
-                text = makeTimeString(shown),
-                style = MaterialTheme.typography.labelMedium,
-                color = scheme.onSurfaceVariant,
-            )
-            Text(
-                text = if (duration > 0) makeTimeString(duration) else "",
-                style = MaterialTheme.typography.labelMedium,
-                color = scheme.onSurfaceVariant,
-            )
-        }
-    }
-}
-
-@Composable
-private fun QueueTabs(
-    tabs: List<QueueTab>,
-    onTab: (QueueTab) -> Unit,
-) {
-    val scheme = MaterialTheme.colorScheme
-    Row(
-        modifier =
-            Modifier
-                .fillMaxWidth()
-                .height(50.dp)
-                .frostedSurface(CircleShape)
-                .padding(4.dp),
-    ) {
-        tabs.forEach { tab ->
-            val selected = tab == QueueTab.QUEUE
-            val content = if (selected) scheme.onPrimary else scheme.onSurfaceVariant
-            Row(
-                horizontalArrangement = Arrangement.Center,
-                verticalAlignment = Alignment.CenterVertically,
-                modifier =
-                    Modifier
-                        .weight(1f)
-                        .fillMaxHeight()
-                        .clip(CircleShape)
-                        .background(if (selected) scheme.primary else Color.Transparent)
-                        .selectable(selected = selected, role = Role.Tab) { onTab(tab) },
-            ) {
-                Icon(
-                    painter = painterResource(tab.icon),
-                    contentDescription = null,
-                    tint = content,
-                    modifier = Modifier.size(18.dp),
-                )
-                Spacer(Modifier.width(7.dp))
-                Text(
-                    text = stringResource(tab.label),
-                    style = MaterialTheme.typography.labelLarge,
-                    color = content,
-                    textAlign = TextAlign.Center,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-            }
-        }
-    }
-}
+/** Asked to play, but nothing is heard yet. */
+private fun isLoading(
+    playbackState: Int,
+    isPlaying: Boolean,
+) = playbackState == Player.STATE_BUFFERING || (playbackState == Player.STATE_IDLE && isPlaying)
