@@ -314,7 +314,6 @@ fun Thumbnail(
                             ThumbnailItem(
                                 item = mediaItem,
                                 dimensions = dimensions,
-                                textBackgroundColor = textBackgroundColor,
                                 playerConnection = playerConnection,
                                 isLandscape = isLandscape,
                                 cropArtwork = cropArtwork,
@@ -413,7 +412,6 @@ private fun ThumbnailHeader(
 private fun ThumbnailItem(
     item: MediaItem,
     dimensions: ThumbnailDimensions,
-    textBackgroundColor: Color,
     playerConnection: com.pokerlanka.mixora.playback.PlayerConnection,
     isLandscape: Boolean = false,
     cropArtwork: Boolean = false,
@@ -664,8 +662,7 @@ private fun ThumbnailItem(
             CastButton(
                 modifier = Modifier
                     .align(Alignment.TopEnd)
-                    .padding(8.dp),
-                tintColor = textBackgroundColor
+                    .padding(12.dp),
             )
         }
     }
