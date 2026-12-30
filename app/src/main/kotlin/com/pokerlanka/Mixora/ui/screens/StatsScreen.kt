@@ -247,12 +247,14 @@ fun StatsScreen(
     val topAppBarScrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
 
     Scaffold(
+        containerColor = Color.Transparent,
         modifier =
             Modifier
                 .fillMaxSize()
                 .nestedScroll(topAppBarScrollBehavior.nestedScrollConnection),
         topBar = {
             LargeFlexibleTopAppBar(
+                colors = TopAppBarDefaults.topAppBarColors(containerColor = Color.Transparent),
                 title = {
                     Text(
                         text = stringResource(R.string.stats),
@@ -608,8 +610,10 @@ private fun StatsStatusScreen(
     onRetry: (() -> Unit)? = null,
 ) {
     Scaffold(
+        containerColor = Color.Transparent,
         topBar = {
             LargeFlexibleTopAppBar(
+                colors = TopAppBarDefaults.topAppBarColors(containerColor = Color.Transparent),
                 title = { Text(stringResource(R.string.stats)) },
                 navigationIcon = {
                     IconButton(

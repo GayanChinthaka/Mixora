@@ -7,11 +7,9 @@
 package com.pokerlanka.mixora.ui.screens
 
 import androidx.compose.animation.AnimatedContentScope
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.TopAppBarScrollBehavior
 import androidx.compose.runtime.Composable
@@ -24,6 +22,7 @@ import androidx.navigation.NavType
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.dialog
 import androidx.navigation.navArgument
+import com.pokerlanka.mixora.ui.component.auroraBackground
 import com.pokerlanka.mixora.ui.screens.artist.ArtistAlbumsScreen
 import com.pokerlanka.mixora.ui.screens.artist.ArtistItemsScreen
 import com.pokerlanka.mixora.ui.screens.artist.ArtistScreen
@@ -386,8 +385,8 @@ fun NavGraphBuilder.navigationBuilder(
 /**
  * Adds a screen as [composable] does, over an opaque backdrop. A page slides in over the page it
  * came from (see NavTransitions), so a screen that paints no background of its own, such as
- * Privacy, showed the previous page through it for the whole slide. The backdrop is the colour
- * MainActivity's Scaffold already shows behind every page, so a page at rest looks the same.
+ * Privacy, showed the previous page through it for the whole slide. The light of the theme comes
+ * from here too, so a screen should leave its own ground clear.
  */
 private fun NavGraphBuilder.page(
     route: String,
@@ -399,7 +398,7 @@ private fun NavGraphBuilder.page(
         Box(
             Modifier
                 .fillMaxSize()
-                .background(MaterialTheme.colorScheme.background),
+                .auroraBackground(),
         ) {
             transitionScope.content(entry)
         }

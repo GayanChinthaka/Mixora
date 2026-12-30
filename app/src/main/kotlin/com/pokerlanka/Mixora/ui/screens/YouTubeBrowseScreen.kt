@@ -51,7 +51,6 @@ import com.pokerlanka.mixora.ui.component.GenreLoadFailed
 import com.pokerlanka.mixora.ui.component.IconButton
 import com.pokerlanka.mixora.ui.component.LocalMenuState
 import com.pokerlanka.mixora.ui.component.YouTubeGridItem
-import com.pokerlanka.mixora.ui.component.auroraBackground
 import com.pokerlanka.mixora.ui.component.shimmer.GridItemPlaceHolder
 import com.pokerlanka.mixora.ui.component.shimmer.ShimmerHost
 import com.pokerlanka.mixora.ui.menu.YouTubeAlbumMenu
@@ -81,7 +80,6 @@ fun YouTubeBrowseScreen(
     val allItems = browseResult?.items?.flatMap { it.items } ?: emptyList()
 
     Scaffold(
-        modifier = Modifier.auroraBackground(),
         topBar = {
             TopAppBar(
                 title = { Text(browseResult?.title.orEmpty()) },

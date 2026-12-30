@@ -88,6 +88,7 @@ import androidx.compose.ui.util.fastForEachReversed
 import androidx.compose.ui.util.fastSumBy
 import androidx.core.net.toUri
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
+import com.pokerlanka.mixora.ui.component.clearTopAppBarColors
 import timber.log.Timber
 import androidx.media3.exoplayer.offline.Download
 import androidx.media3.exoplayer.offline.DownloadRequest
@@ -736,6 +737,7 @@ fun AutoPlaylistScreen(
         }
 
         TopAppBar(
+            colors = clearTopAppBarColors(state),
             title = {
                 when {
                     inSelectMode -> {

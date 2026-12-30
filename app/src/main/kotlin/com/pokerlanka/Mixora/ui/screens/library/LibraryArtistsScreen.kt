@@ -63,6 +63,7 @@ import com.pokerlanka.mixora.constants.LibraryViewType
 import com.pokerlanka.mixora.constants.SmallGridThumbnailHeight
 import com.pokerlanka.mixora.constants.YtmSyncKey
 import com.pokerlanka.mixora.ui.component.ChipsRow
+import com.pokerlanka.mixora.ui.component.ClearTopBarUntilScrolled
 import com.pokerlanka.mixora.ui.component.LibraryArtistGridItem
 import com.pokerlanka.mixora.ui.component.LibraryArtistListItem
 import com.pokerlanka.mixora.ui.component.LibrarySearchEmptyPlaceholder
@@ -136,6 +137,7 @@ fun LibraryArtistsScreen(
 
     val lazyListState = rememberLazyListState()
     val lazyGridState = rememberLazyGridState()
+    ClearTopBarUntilScrolled(if (viewType == LibraryViewType.LIST) lazyListState else lazyGridState)
     val backStackEntry by navController.currentBackStackEntryAsState()
     val scrollToTop =
         backStackEntry?.savedStateHandle?.getStateFlow("scrollToTop", false)?.collectAsStateWithLifecycle()

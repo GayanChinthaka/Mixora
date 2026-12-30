@@ -34,6 +34,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.graphics.Color
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -60,6 +61,7 @@ import com.pokerlanka.mixora.db.entities.RecognitionHistory
 import com.pokerlanka.mixora.ui.component.DefaultDialog
 import com.pokerlanka.mixora.ui.component.IconButton
 import com.pokerlanka.mixora.ui.component.LocalMenuState
+import com.pokerlanka.mixora.ui.component.clearTopAppBarColors
 import com.pokerlanka.mixora.ui.utils.backToMain
 import com.pokerlanka.mixora.utils.SearchRoutes
 import kotlinx.coroutines.Dispatchers
@@ -148,8 +150,10 @@ fun RecognitionHistoryScreen(navController: NavController) {
     }
 
     Scaffold(
+        containerColor = Color.Transparent,
         topBar = {
             TopAppBar(
+                colors = clearTopAppBarColors(),
                 title = { Text(stringResource(R.string.recognition_history)) },
                 navigationIcon = {
                     IconButton(

@@ -53,6 +53,7 @@ import com.pokerlanka.mixora.ui.component.IconButton
 import com.pokerlanka.mixora.ui.component.LocalMenuState
 import com.pokerlanka.mixora.ui.component.YouTubeGridItem
 import com.pokerlanka.mixora.ui.component.YouTubeListItem
+import com.pokerlanka.mixora.ui.component.clearTopAppBarColors
 import com.pokerlanka.mixora.ui.component.shimmer.GridItemPlaceHolder
 import com.pokerlanka.mixora.ui.component.shimmer.ListItemPlaceHolder
 import com.pokerlanka.mixora.ui.component.shimmer.ShimmerHost
@@ -372,6 +373,7 @@ fun ArtistItemsScreen(
     }
 
     TopAppBar(
+        colors = clearTopAppBarColors(if (itemsPage?.items?.firstOrNull() is SongItem) lazyListState else lazyGridState),
         title = { Text(title) },
         navigationIcon = {
             IconButton(

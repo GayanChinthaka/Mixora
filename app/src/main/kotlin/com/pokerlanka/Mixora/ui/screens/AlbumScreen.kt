@@ -28,6 +28,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Checkbox
@@ -88,6 +89,7 @@ import com.pokerlanka.mixora.ui.component.LocalMenuState
 import com.pokerlanka.mixora.ui.component.NavigationTitle
 import com.pokerlanka.mixora.ui.component.SongListItem
 import com.pokerlanka.mixora.ui.component.YouTubeGridItem
+import com.pokerlanka.mixora.ui.component.clearTopAppBarColors
 import com.pokerlanka.mixora.ui.menu.AlbumMenu
 import com.pokerlanka.mixora.ui.menu.SelectionSongMenu
 import com.pokerlanka.mixora.ui.menu.SongMenu
@@ -185,7 +187,9 @@ fun AlbumScreen(
         }
     }
 
+    val lazyListState = rememberLazyListState()
     LazyColumn(
+        state = lazyListState,
         contentPadding = LocalPlayerAwareWindowInsets.current.asPaddingValues(),
     ) {
         val albumWithSongs = albumWithSongs
@@ -521,6 +525,7 @@ fun AlbumScreen(
     }
 
     TopAppBar(
+        colors = clearTopAppBarColors(lazyListState),
         title = {
             if (inSelectMode) {
                 Text(pluralStringResource(R.plurals.n_selected, selection.size, selection.size))

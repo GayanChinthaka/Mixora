@@ -140,6 +140,7 @@ import com.pokerlanka.mixora.ui.component.OverlayEditButton
 import com.pokerlanka.mixora.ui.component.SongListItem
 import com.pokerlanka.mixora.ui.component.SortHeader
 import com.pokerlanka.mixora.ui.component.TextFieldDialog
+import com.pokerlanka.mixora.ui.component.clearTopAppBarColors
 import com.pokerlanka.mixora.ui.menu.CustomThumbnailMenu
 import com.pokerlanka.mixora.ui.menu.LocalPlaylistMenu
 import com.pokerlanka.mixora.ui.menu.SelectionSongMenu
@@ -734,6 +735,7 @@ fun LocalPlaylistScreen(
         )
 
         TopAppBar(
+            colors = clearTopAppBarColors(lazyListState),
             title = {
                 if (inSelectMode) {
                     Text(pluralStringResource(R.plurals.n_selected, selection.size, selection.size))

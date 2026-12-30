@@ -97,6 +97,7 @@ import com.pokerlanka.mixora.ui.component.ExpandableText
 import com.pokerlanka.mixora.ui.component.IconButton
 import com.pokerlanka.mixora.ui.component.LocalMenuState
 import com.pokerlanka.mixora.ui.component.YouTubeListItem
+import com.pokerlanka.mixora.ui.component.clearTopAppBarColors
 import com.pokerlanka.mixora.ui.menu.YouTubePlaylistMenu
 import com.pokerlanka.mixora.ui.menu.YouTubeSelectionSongMenu
 import com.pokerlanka.mixora.ui.menu.YouTubeSongMenu
@@ -368,6 +369,7 @@ fun OnlinePlaylistScreen(
         }
 
         TopAppBar(
+            colors = clearTopAppBarColors(lazyListState),
             title = {
                 if (inSelectMode) {
                     Text(

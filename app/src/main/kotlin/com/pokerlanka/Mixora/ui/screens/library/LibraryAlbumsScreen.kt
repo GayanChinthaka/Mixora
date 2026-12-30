@@ -68,6 +68,7 @@ import com.pokerlanka.mixora.constants.YtmSyncKey
 import com.pokerlanka.mixora.extensions.matchesNormalizedQuery
 import com.pokerlanka.mixora.extensions.normalizeForSearch
 import com.pokerlanka.mixora.ui.component.ChipsRow
+import com.pokerlanka.mixora.ui.component.ClearTopBarUntilScrolled
 import com.pokerlanka.mixora.ui.component.EmptyPlaceholder
 import com.pokerlanka.mixora.ui.component.LibrarySearchEmptyPlaceholder
 import com.pokerlanka.mixora.ui.component.LibrarySearchHeader
@@ -158,6 +159,7 @@ fun LibraryAlbumsScreen(
 
     val lazyListState = rememberLazyListState()
     val lazyGridState = rememberLazyGridState()
+    ClearTopBarUntilScrolled(if (viewType == LibraryViewType.LIST) lazyListState else lazyGridState)
     val backStackEntry by navController.currentBackStackEntryAsState()
     val scrollToTop =
         backStackEntry?.savedStateHandle?.getStateFlow("scrollToTop", false)?.collectAsStateWithLifecycle()

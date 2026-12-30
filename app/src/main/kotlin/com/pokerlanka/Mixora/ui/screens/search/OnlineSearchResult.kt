@@ -105,7 +105,6 @@ import com.pokerlanka.mixora.ui.component.HideOnScrollFAB
 import com.pokerlanka.mixora.ui.component.LocalMenuState
 import com.pokerlanka.mixora.ui.component.NavigationTitle
 import com.pokerlanka.mixora.ui.component.YouTubeListItem
-import com.pokerlanka.mixora.ui.component.auroraBackground
 import com.pokerlanka.mixora.ui.component.frostedSurface
 import com.pokerlanka.mixora.ui.component.shimmer.ListItemPlaceHolder
 import com.pokerlanka.mixora.ui.component.shimmer.ShimmerHost
@@ -368,7 +367,6 @@ fun OnlineSearchResult(
         modifier =
             Modifier
                 .fillMaxSize()
-                .auroraBackground()
                 .windowInsetsPadding(WindowInsets.systemBars.only(WindowInsetsSides.Top)),
     ) {
         // Google-style SearchBar with Material 3 design

@@ -25,6 +25,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Surface
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.ui.unit.dp
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -86,6 +87,7 @@ import com.pokerlanka.mixora.ui.component.LocalMenuState
 import com.pokerlanka.mixora.ui.component.NavigationTitle
 import com.pokerlanka.mixora.ui.component.SongListItem
 import com.pokerlanka.mixora.ui.component.YouTubeListItem
+import com.pokerlanka.mixora.ui.component.clearTopAppBarColors
 import com.pokerlanka.mixora.ui.menu.SelectionMediaMetadataMenu
 import com.pokerlanka.mixora.ui.menu.SongMenu
 import com.pokerlanka.mixora.ui.menu.YouTubeSongMenu
@@ -220,6 +222,12 @@ fun HistoryScreen(
 
     val lazyListState = rememberLazyListState()
 
+    // A date lets the background through until songs pass beneath it.
+    val stickyGround: @Composable (Int) -> Color = { index ->
+        val isStuck by remember(index) { derivedStateOf { lazyListState.firstVisibleItemIndex > index } }
+        MaterialTheme.colorScheme.surface.copy(alpha = if (isStuck) 0.96f else 0f)
+    }
+
     Box(Modifier.fillMaxSize()) {
         LazyColumn(
             state = lazyListState,
@@ -288,13 +296,13 @@ fun HistoryScreen(
 
             if (historySource == HistorySource.REMOTE && isLoggedIn) {
                 filteredRemoteContent?.forEach { section ->
-                    stickyHeader {
+                    stickyHeader { index ->
                         NavigationTitle(
                             title = section.title,
                             modifier =
                                 Modifier
                                     .fillMaxWidth()
-                                    .background(MaterialTheme.colorScheme.background),
+                                    .background(stickyGround(index)),
                         )
                     }
 
@@ -356,13 +364,13 @@ fun HistoryScreen(
                 }
             } else {
                 filteredEvents.forEach { (dateAgo, dateEvents) ->
-                    stickyHeader {
+                    stickyHeader { index ->
                         NavigationTitle(
                             title = dateAgoToString(dateAgo),
                             modifier =
                                 Modifier
                                     .fillMaxWidth()
-                                    .background(MaterialTheme.colorScheme.surface),
+                                    .background(stickyGround(index)),
                         )
                     }
 
@@ -477,6 +485,7 @@ fun HistoryScreen(
     }
 
     TopAppBar(
+        colors = clearTopAppBarColors(lazyListState),
         title = {
             if (inSelectMode) {
                 Text(pluralStringResource(R.plurals.n_selected, selection.size, selection.size))

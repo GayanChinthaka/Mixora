@@ -24,6 +24,7 @@ import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.grid.itemsIndexed
+import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -56,6 +57,7 @@ import com.pokerlanka.mixora.ui.component.ChipsRow
 import com.pokerlanka.mixora.ui.component.IconButton
 import com.pokerlanka.mixora.ui.component.LocalMenuState
 import com.pokerlanka.mixora.ui.component.YouTubeGridItem
+import com.pokerlanka.mixora.ui.component.clearTopAppBarColors
 import com.pokerlanka.mixora.ui.component.shimmer.GridItemPlaceHolder
 import com.pokerlanka.mixora.ui.component.shimmer.ListItemPlaceHolder
 import com.pokerlanka.mixora.ui.component.shimmer.ShimmerHost
@@ -86,7 +88,9 @@ fun AccountScreen(
     val podcastChannels by viewModel.podcastChannels.collectAsStateWithLifecycle()
     val selectedContentType by viewModel.selectedContentType.collectAsStateWithLifecycle()
 
+    val lazyGridState = rememberLazyGridState()
     LazyVerticalGrid(
+        state = lazyGridState,
         columns = GridCells.Adaptive(minSize = SmallGridThumbnailHeight),
         contentPadding = LocalPlayerAwareWindowInsets.current.asPaddingValues(),
     ) {
@@ -316,6 +320,7 @@ fun AccountScreen(
     }
 
     TopAppBar(
+        colors = clearTopAppBarColors(lazyGridState),
         title = { Text(stringResource(R.string.account)) },
         navigationIcon = {
             IconButton(

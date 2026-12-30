@@ -103,7 +103,6 @@ import com.pokerlanka.mixora.playback.queues.ListQueue
 import com.pokerlanka.mixora.playback.queues.YouTubeQueue
 import com.pokerlanka.mixora.recognition.RecognizedSongFinder
 import com.pokerlanka.mixora.ui.component.IconButton
-import com.pokerlanka.mixora.ui.component.auroraBackground
 import com.pokerlanka.mixora.ui.component.frostedSurface
 import com.pokerlanka.mixora.ui.utils.backToMain
 import com.pokerlanka.mixora.utils.SearchRoutes
@@ -277,7 +276,6 @@ fun RecognitionScreen(
     }
 
     Scaffold(
-        modifier = Modifier.auroraBackground(),
         containerColor = Color.Transparent,
         contentWindowInsets =
             LocalPlayerAwareWindowInsets.current

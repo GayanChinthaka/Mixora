@@ -8,9 +8,14 @@ package com.pokerlanka.mixora.ui.component
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.gestures.ScrollableState
 import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.TopAppBarColors
+import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawWithCache
@@ -23,6 +28,7 @@ import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import com.pokerlanka.mixora.LocalPageScrolled
 
 private val ColorScheme.isPureBlack: Boolean
     get() = surface.luminance() < 0.001f
@@ -115,5 +121,24 @@ fun Modifier.auroraBackground(): Modifier {
             drawRect(middle)
             drawRect(bottom)
         }
+    }
+}
+
+/**
+ * A top bar that lets [auroraBackground] through. Where the page scrolls under the bar, pass its
+ * [state]: the bar then gets a ground as soon as something lies beneath it.
+ */
+@Composable
+fun clearTopAppBarColors(state: ScrollableState? = null): TopAppBarColors {
+    val ground = MaterialTheme.colorScheme.surface.copy(alpha = if (state?.canScrollBackward == true) 0.96f else 0f)
+    return TopAppBarDefaults.topAppBarColors(containerColor = ground, scrolledContainerColor = ground)
+}
+
+/** Does the same for the top bar that the tabs share, which stands outside the page. */
+@Composable
+fun ClearTopBarUntilScrolled(state: ScrollableState) {
+    val pageScrolled = LocalPageScrolled.current
+    LaunchedEffect(state, pageScrolled) {
+        snapshotFlow { state.canScrollBackward }.collect { pageScrolled.value = it }
     }
 }

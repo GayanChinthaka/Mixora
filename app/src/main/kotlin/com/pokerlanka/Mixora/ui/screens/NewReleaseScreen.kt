@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
@@ -35,6 +36,7 @@ import com.pokerlanka.mixora.constants.SmallGridThumbnailHeight
 import com.pokerlanka.mixora.ui.component.IconButton
 import com.pokerlanka.mixora.ui.component.LocalMenuState
 import com.pokerlanka.mixora.ui.component.YouTubeGridItem
+import com.pokerlanka.mixora.ui.component.clearTopAppBarColors
 import com.pokerlanka.mixora.ui.component.shimmer.GridItemPlaceHolder
 import com.pokerlanka.mixora.ui.component.shimmer.ShimmerHost
 import com.pokerlanka.mixora.ui.menu.YouTubeAlbumMenu
@@ -57,7 +59,9 @@ fun NewReleaseScreen(
 
     val coroutineScope = rememberCoroutineScope()
 
+    val lazyGridState = rememberLazyGridState()
     LazyVerticalGrid(
+        state = lazyGridState,
         columns = GridCells.Adaptive(minSize = SmallGridThumbnailHeight),
         contentPadding = LocalPlayerAwareWindowInsets.current.asPaddingValues(),
     ) {
@@ -100,6 +104,7 @@ fun NewReleaseScreen(
     }
 
     TopAppBar(
+        colors = clearTopAppBarColors(lazyGridState),
         title = { Text(stringResource(R.string.new_release_albums)) },
         navigationIcon = {
             IconButton(

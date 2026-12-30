@@ -80,6 +80,7 @@ import com.pokerlanka.mixora.extensions.normalizeForSearch
 import com.pokerlanka.mixora.extensions.toMediaItem
 import com.pokerlanka.mixora.playback.queues.ListQueue
 import com.pokerlanka.mixora.ui.component.ChipsRow
+import com.pokerlanka.mixora.ui.component.ClearTopBarUntilScrolled
 import com.pokerlanka.mixora.ui.component.DefaultDialog
 import com.pokerlanka.mixora.ui.component.HideOnScrollFAB
 import com.pokerlanka.mixora.ui.component.LibrarySearchEmptyPlaceholder
@@ -280,6 +281,7 @@ fun LibrarySongsScreen(
     }
 
     val lazyListState = rememberLazyListState()
+    ClearTopBarUntilScrolled(lazyListState)
 
     val backStackEntry by navController.currentBackStackEntryAsState()
     val scrollToTop =

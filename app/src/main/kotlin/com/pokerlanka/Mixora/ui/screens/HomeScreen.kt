@@ -149,7 +149,6 @@ import com.pokerlanka.mixora.ui.component.SongListItem
 import com.pokerlanka.mixora.ui.component.SpeedDialGridItem
 import com.pokerlanka.mixora.ui.component.YouTubeGridItem
 import com.pokerlanka.mixora.ui.component.YouTubeListItem
-import com.pokerlanka.mixora.ui.component.auroraBackground
 import com.pokerlanka.mixora.ui.component.shimmer.GridItemPlaceHolder
 import com.pokerlanka.mixora.ui.component.shimmer.ShimmerHost
 import com.pokerlanka.mixora.ui.component.shimmer.TextPlaceholder
@@ -1105,7 +1104,6 @@ fun HomeScreen(
     }
 
     PullToRefreshBox(
-        modifier = Modifier.auroraBackground(),
         state = pullRefreshState,
         isRefreshing = isRefreshing,
         onRefresh = viewModel::refresh,

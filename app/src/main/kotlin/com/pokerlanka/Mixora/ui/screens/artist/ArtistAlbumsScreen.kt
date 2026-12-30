@@ -55,6 +55,7 @@ import com.pokerlanka.mixora.constants.SmallGridThumbnailHeight
 import com.pokerlanka.mixora.ui.component.IconButton
 import com.pokerlanka.mixora.ui.component.LibraryAlbumGridItem
 import com.pokerlanka.mixora.ui.component.LocalMenuState
+import com.pokerlanka.mixora.ui.component.clearTopAppBarColors
 import com.pokerlanka.mixora.ui.utils.backToMain
 import com.pokerlanka.mixora.viewmodels.ArtistAlbumsViewModel
 
@@ -139,6 +140,7 @@ fun ArtistAlbumsScreen(
         }
 
         TopAppBar(
+            colors = clearTopAppBarColors(lazyGridState),
             title = { Text(artist?.artist?.name.orEmpty()) },
             navigationIcon = {
                 IconButton(

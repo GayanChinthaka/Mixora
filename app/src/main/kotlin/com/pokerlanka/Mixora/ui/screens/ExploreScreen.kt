@@ -51,7 +51,6 @@ import com.pokerlanka.mixora.LocalNavController
 import com.pokerlanka.mixora.LocalPageScrolled
 import com.pokerlanka.mixora.LocalPlayerAwareWindowInsets
 import com.pokerlanka.mixora.R
-import com.pokerlanka.mixora.ui.component.auroraBackground
 import com.pokerlanka.mixora.ui.component.frostedSurface
 import com.pokerlanka.mixora.viewmodels.ExploreViewModel
 
@@ -88,9 +87,7 @@ fun ExploreScreen(
         state = listState,
         contentPadding = LocalPlayerAwareWindowInsets.current.asPaddingValues(),
         modifier =
-            Modifier
-                .fillMaxSize()
-                .auroraBackground(),
+            Modifier.fillMaxSize(),
     ) {
         item(key = "explore_cards") {
             ExploreCards(

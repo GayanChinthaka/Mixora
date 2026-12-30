@@ -80,7 +80,6 @@ import com.pokerlanka.mixora.ui.component.ItemThumbnail
 import com.pokerlanka.mixora.ui.component.ListDialog
 import com.pokerlanka.mixora.ui.component.ListItem
 import com.pokerlanka.mixora.ui.component.StationArtwork
-import com.pokerlanka.mixora.ui.component.auroraBackground
 import com.pokerlanka.mixora.ui.component.frostedSurface
 import com.pokerlanka.mixora.ui.utils.backToMain
 import com.pokerlanka.mixora.utils.rememberKeptStations
@@ -131,7 +130,6 @@ fun RadioScreen(
     val radioTitle = stringResource(R.string.radio)
 
     Scaffold(
-        modifier = Modifier.auroraBackground(),
         topBar = {
             TopAppBar(
                 title = { Text(radioTitle) },

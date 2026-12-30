@@ -77,6 +77,7 @@ import com.pokerlanka.mixora.constants.SmallGridThumbnailHeight
 import com.pokerlanka.mixora.constants.YtmSyncKey
 import com.pokerlanka.mixora.db.entities.Playlist
 import com.pokerlanka.mixora.db.entities.PlaylistEntity
+import com.pokerlanka.mixora.ui.component.ClearTopBarUntilScrolled
 import com.pokerlanka.mixora.ui.component.CreatePlaylistDialog
 import com.pokerlanka.mixora.ui.component.LibrarySearchEmptyPlaceholder
 import com.pokerlanka.mixora.ui.component.LibrarySearchHeader
@@ -311,6 +312,7 @@ fun LibraryPlaylistsScreen(
 
     val lazyListState = rememberLazyListState()
     val lazyGridState = rememberLazyGridState()
+    ClearTopBarUntilScrolled(if (viewType == LibraryViewType.LIST) lazyListState else lazyGridState)
 
     val backStackEntry by navController.currentBackStackEntryAsState()
     val scrollToTop =

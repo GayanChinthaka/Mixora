@@ -90,7 +90,6 @@ import com.pokerlanka.mixora.ui.component.LocalMenuState
 import com.pokerlanka.mixora.ui.component.NavigationTitle
 import com.pokerlanka.mixora.ui.component.YouTubeGridItem
 import com.pokerlanka.mixora.ui.component.YouTubeListItem
-import com.pokerlanka.mixora.ui.component.auroraBackground
 import com.pokerlanka.mixora.ui.menu.YouTubeAlbumMenu
 import com.pokerlanka.mixora.ui.menu.YouTubeArtistMenu
 import com.pokerlanka.mixora.ui.menu.YouTubePlaylistMenu
@@ -125,7 +124,6 @@ fun ChartsScreen(
     }
 
     Scaffold(
-        modifier = Modifier.auroraBackground(),
         topBar = {
             TopAppBar(
                 title = { Text(stringResource(R.string.charts)) },

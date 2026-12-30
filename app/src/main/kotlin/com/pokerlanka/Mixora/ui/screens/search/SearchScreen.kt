@@ -69,7 +69,6 @@ import com.pokerlanka.mixora.constants.SearchSourceKey
 import com.pokerlanka.mixora.db.entities.SearchHistory
 import com.pokerlanka.mixora.playback.queues.YouTubeQueue
 import com.pokerlanka.mixora.ui.component.HideOnScrollFAB
-import com.pokerlanka.mixora.ui.component.auroraBackground
 import com.pokerlanka.mixora.ui.component.frostedSurface
 import com.pokerlanka.mixora.utils.SearchRoutes
 import com.pokerlanka.mixora.utils.rememberEnumPreference
@@ -185,7 +184,6 @@ fun SearchScreen(
     val onSearchFromSuggestion: (String) -> Unit = { searchQuery -> handleSearch(searchQuery) }
 
     Scaffold(
-        modifier = Modifier.auroraBackground(),
         topBar = {
             TopAppBar(
                 title = {

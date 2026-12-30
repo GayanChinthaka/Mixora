@@ -52,6 +52,7 @@ import com.pokerlanka.mixora.constants.MediaSessionConstants
 import com.pokerlanka.mixora.ui.component.IconButton
 import com.pokerlanka.mixora.ui.component.Material3SettingsGroup
 import com.pokerlanka.mixora.ui.component.Material3SettingsItem
+import com.pokerlanka.mixora.ui.component.clearTopAppBarColors
 import com.pokerlanka.mixora.ui.utils.backToMain
 import com.pokerlanka.mixora.utils.rememberPreference
 import kotlinx.coroutines.flow.map
@@ -320,6 +321,7 @@ fun AndroidAutoSettings(
     }
 
     TopAppBar(
+        colors = clearTopAppBarColors(),
         title = { Text(stringResource(R.string.android_auto)) },
         navigationIcon = {
             IconButton(

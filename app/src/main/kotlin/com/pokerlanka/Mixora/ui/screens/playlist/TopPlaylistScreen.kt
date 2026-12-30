@@ -94,6 +94,7 @@ import com.pokerlanka.mixora.ui.component.IconButton
 import com.pokerlanka.mixora.ui.component.LocalMenuState
 import com.pokerlanka.mixora.ui.component.SongListItem
 import com.pokerlanka.mixora.ui.component.SortHeader
+import com.pokerlanka.mixora.ui.component.clearTopAppBarColors
 import com.pokerlanka.mixora.ui.menu.SelectionSongMenu
 import com.pokerlanka.mixora.ui.menu.SongMenu
 import com.pokerlanka.mixora.ui.menu.TopPlaylistMenu
@@ -412,6 +413,7 @@ fun TopPlaylistScreen(
         )
 
         TopAppBar(
+            colors = clearTopAppBarColors(state),
             title = {
                 when {
                     inSelectMode -> {

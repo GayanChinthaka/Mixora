@@ -843,10 +843,11 @@ class MainActivity : ComponentActivity() {
                                     val isIncognito by rememberPreference(IncognitoModeKey, defaultValue = false)
                                     val isHomeScreen = navBackStackEntry?.destination?.route == Screens.Home.route
                                     val isExploreScreen = navBackStackEntry?.destination?.route == Screens.Explore.route
+                                    val isLibraryScreen = navBackStackEntry?.destination?.route == Screens.Library.route
                                     val topBarColor =
                                         when {
-                                            // These light their own background, which shows through until the page scrolls.
-                                            isHomeScreen || isExploreScreen ->
+                                            // The light behind these pages shows through until they scroll.
+                                            isHomeScreen || isExploreScreen || isLibraryScreen ->
                                                 MaterialTheme.colorScheme.surface.copy(
                                                     alpha = if (pageScrolled.value) 0.96f else 0f,
                                                 )

@@ -68,6 +68,7 @@ import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.navigation.NavController
 import coil3.compose.AsyncImage
 import coil3.request.ImageRequest
+import com.pokerlanka.mixora.ui.component.clearTopAppBarColors
 import com.pokerlanka.mixora.ui.utils.resize
 import com.pokerlanka.innertube.models.PodcastItem
 import timber.log.Timber
@@ -235,6 +236,7 @@ fun OnlinePodcastScreen(
         }
 
         TopAppBar(
+            colors = clearTopAppBarColors(lazyListState),
             title = {
                 if (isSearching) {
                     TextField(

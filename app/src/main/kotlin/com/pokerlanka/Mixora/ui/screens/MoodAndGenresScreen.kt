@@ -43,7 +43,6 @@ import com.pokerlanka.mixora.LocalPlayerAwareWindowInsets
 import com.pokerlanka.mixora.R
 import com.pokerlanka.mixora.ui.component.IconButton
 import com.pokerlanka.mixora.ui.component.NavigationTitle
-import com.pokerlanka.mixora.ui.component.auroraBackground
 import com.pokerlanka.mixora.ui.component.frostedSurface
 import com.pokerlanka.mixora.ui.component.shimmer.ListItemPlaceHolder
 import com.pokerlanka.mixora.ui.component.shimmer.ShimmerHost
@@ -62,7 +61,6 @@ fun MoodAndGenresScreen(
     val moodAndGenresList by viewModel.moodAndGenres.collectAsStateWithLifecycle()
 
     Scaffold(
-        modifier = Modifier.auroraBackground(),
         topBar = {
             TopAppBar(
                 title = { Text(stringResource(R.string.mood_and_genres)) },
