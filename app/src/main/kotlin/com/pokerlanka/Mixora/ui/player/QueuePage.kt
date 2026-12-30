@@ -387,6 +387,7 @@ private fun UpNext(
                     songsLeft = upNext.size,
                     secondsLeft = remember(upNext) { upNext.sumOf { (it.mediaItem.metadata?.duration ?: 0).coerceAtLeast(0) } },
                     canSave = saveable.isNotEmpty(),
+                    stationCount = if (saveable.isEmpty()) queueWindows.size else 0,
                     onEndlessOff = playerConnection.service::clearAutomix,
                     onSave = { showSaveDialog = true },
                 )
@@ -557,6 +558,8 @@ private fun UpNextHeader(
     songsLeft: Int,
     secondsLeft: Int,
     canSave: Boolean,
+    /** More than 0 when the queue is a list of stations, which has no songs to save or to go on from. */
+    stationCount: Int,
     onEndlessOff: () -> Unit,
     onSave: () -> Unit,
 ) {
@@ -583,7 +586,11 @@ private fun UpNextHeader(
             Text(
                 text =
                     joinByBullet(
-                        pluralStringResource(R.plurals.n_song, songsLeft, songsLeft),
+                        if (stationCount > 0) {
+                            pluralStringResource(R.plurals.n_station, stationCount, stationCount)
+                        } else {
+                            pluralStringResource(R.plurals.n_song, songsLeft, songsLeft)
+                        },
                         makeTimeString(secondsLeft * 1000L).takeIf { secondsLeft > 0 },
                     ),
                 style = MaterialTheme.typography.bodySmall,
@@ -593,15 +600,17 @@ private fun UpNextHeader(
             )
         }
 
-        EndlessPill(
-            isOn = endless,
-            onChange = { on ->
-                endless = on
-                if (!on) onEndlessOff()
-            },
-        )
-        IconButton(onClick = onSave, enabled = canSave, modifier = Modifier.size(44.dp)) {
-            HeaderIcon(R.drawable.playlist_add, R.string.add_to_playlist, canSave)
+        if (stationCount == 0) {
+            EndlessPill(
+                isOn = endless,
+                onChange = { on ->
+                    endless = on
+                    if (!on) onEndlessOff()
+                },
+            )
+            IconButton(onClick = onSave, enabled = canSave, modifier = Modifier.size(44.dp)) {
+                HeaderIcon(R.drawable.playlist_add, R.string.add_to_playlist, canSave)
+            }
         }
     }
 }

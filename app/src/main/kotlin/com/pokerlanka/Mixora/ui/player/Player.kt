@@ -1555,7 +1555,7 @@ fun BottomSheetPlayer(
         val isLandscape = LocalConfiguration.current.orientation == Configuration.ORIENTATION_LANDSCAPE
         val isRadio = mediaMetadata?.isRadio == true
         val queueWindows by playerConnection.queueWindows.collectAsStateWithLifecycle()
-        // A station plays alone, so there is no list to open until the user adds something behind it.
+        // A station that plays alone has no list to open.
         val showsQueue = !isRadio || queueWindows.size > 1
         val tabs =
             PlayerTab.entries.filter {

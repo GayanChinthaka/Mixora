@@ -146,8 +146,7 @@ constructor() {
                 Result.success(
                     json
                         .decodeFromString<List<DirectoryEntry>>(response.bodyAsText())
-                        .mapNotNull { it.toStation() }
-                        .distinctBy { it.streamUrl },
+                        .toStations(query),
                 )
             }
         } catch (e: CancellationException) {
@@ -156,40 +155,6 @@ constructor() {
             Result.failure(e)
         }
 
-    @Serializable
-    private data class DirectoryEntry(
-        val name: String = "",
-        @SerialName("url_resolved") val streamUrl: String = "",
-        val codec: String = "",
-        val bitrate: Int = 0,
-        val hls: Int = 0,
-        val favicon: String = "",
-        val country: String = "",
-        val language: String = "",
-    ) {
-        /** Null for what the player cannot open: HLS playlists need a module the app does not have. */
-        fun toStation(): RadioStation? {
-            val title = name.trim()
-            val isPlayable =
-                hls == 0 &&
-                    streamUrl.startsWith("http") &&
-                    !streamUrl.substringBefore('?').endsWith(".m3u8", ignoreCase = true)
-            if (title.isEmpty() || !isPlayable) return null
-
-            val knownCodec = codec.takeUnless { it.isBlank() || it.equals("UNKNOWN", ignoreCase = true) }
-            val quality =
-                listOfNotNull(knownCodec, "$bitrate kbps".takeIf { bitrate > 0 }).joinToString(" ")
-            val spokenLanguage =
-                language.substringBefore(',').trim().replaceFirstChar { it.uppercase() }
-            return RadioStation(
-                streamUrl = streamUrl,
-                name = title,
-                detail = listOf(quality, country.trim(), spokenLanguage).filter { it.isNotEmpty() }.joinToString(" • "),
-                iconUrl = favicon.takeIf { it.startsWith("http") },
-            )
-        }
-    }
-
     private companion object {
         val Servers = listOf("de2", "fi1", "de1", "all")
         const val STATION_LIMIT = 100
@@ -197,3 +162,110 @@ constructor() {
         val MaxAge = 10.minutes
     }
 }
+
+@Serializable
+internal data class DirectoryEntry(
+    val name: String = "",
+    @SerialName("url_resolved") val streamUrl: String = "",
+    val homepage: String = "",
+    val codec: String = "",
+    val bitrate: Int = 0,
+    val hls: Int = 0,
+    val favicon: String = "",
+    val country: String = "",
+    @SerialName("countrycode") val countryCode: String = "",
+    val language: String = "",
+) {
+    /** False for HLS playlists as well: they need a module the app does not have. */
+    val isPlayable: Boolean
+        get() =
+            name.isNotBlank() &&
+                hls == 0 &&
+                streamUrl.startsWith("http") &&
+                !streamUrl.substringBefore('?').endsWith(".m3u8", ignoreCase = true)
+
+    /** Two entries that share one of these are the same station. */
+    fun identities(): List<String> =
+        listOfNotNull(
+            streamKey(streamUrl),
+            homepage.host()?.let { "$countryCode ${name.lettersAndDigits()} $it" },
+        )
+
+    fun completedBy(other: DirectoryEntry) =
+        copy(
+            homepage = homepage.ifBlank { other.homepage },
+            favicon = favicon.ifBlank { other.favicon },
+            language = language.ifBlank { other.language },
+        )
+
+    fun toStation(): RadioStation =
+        LankanStations.byStream(streamUrl)
+            ?: LankanStations.byName(name).takeIf { countryCode == LankanStations.COUNTRY_CODE }
+            ?: RadioStation(
+                streamUrl = streamUrl,
+                name = name.trim(),
+                detail = stationDetail(codec, bitrate, country, language.substringBefore(',')),
+                iconUrl = favicon.takeIf { it.startsWith("http") } ?: siteIconUrl(homepage),
+            )
+}
+
+/** The directory is filled in by anyone, so one station can be in it several times, each time half described. */
+internal fun List<DirectoryEntry>.toStations(query: RadioQuery): List<RadioStation> {
+    val merged = mutableListOf<DirectoryEntry>()
+    val positions = HashMap<String, Int>()
+    for (entry in this) {
+        if (!entry.isPlayable) continue
+        val identities = entry.identities()
+        val known = identities.firstNotNullOfOrNull(positions::get)
+        if (known == null) merged += entry else merged[known] = merged[known].completedBy(entry)
+        identities.forEach { positions.putIfAbsent(it, known ?: merged.lastIndex) }
+    }
+    return (LankanStations.find(query) + merged.map { it.toStation() }).distinctBy { it.streamUrl }
+}
+
+internal fun stationDetail(
+    codec: String,
+    bitrate: Int,
+    country: String,
+    language: String,
+): String {
+    val knownCodec = codec.takeUnless { it.isBlank() || it.equals("UNKNOWN", ignoreCase = true) }
+    val quality = listOfNotNull(knownCodec, "$bitrate kbps".takeIf { bitrate > 0 }).joinToString(" ")
+    val spokenLanguage = language.trim().replaceFirstChar { it.uppercase() }
+    return listOf(quality, country.trim(), spokenLanguage).filter { it.isNotEmpty() }.joinToString(" • ")
+}
+
+private val AddedTimestamp = Regex("[?&]\\d{10,13}$")
+
+/** The same for addresses that differ only in what servers ignore: a timestamp, or how the first stream is named. */
+internal fun streamKey(streamUrl: String): String =
+    streamUrl
+        .substringAfter("://")
+        .replace(AddedTimestamp, "")
+        .substringBefore(';')
+        .trimEnd('/')
+        .removeSuffix("/stream/1")
+        .lowercase()
+
+internal fun String.lettersAndDigits(): String = lowercase().filter(Char::isLetterOrDigit)
+
+private fun String.host(): String? =
+    substringAfter("://", "")
+        .substringBefore('/')
+        .substringBefore(':')
+        .lowercase()
+        .takeIf { '.' in it }
+
+/** Pages about a station rather than of it: their icon says nothing about the station. */
+private val SharedSites =
+    listOf(
+        "facebook.com", "instagram.com", "youtube.com", "twitter.com", "x.com", "blogspot.com", "zeno.fm",
+        "tunein.com", "mytuner-radio.com", "onlineradiofm.in", "radio.net", "streema.com", "onlineradiobox.com",
+    )
+
+/** The icon of the station's own site, for a station without a logo. */
+private fun siteIconUrl(homepage: String): String? =
+    homepage
+        .host()
+        ?.takeUnless { host -> SharedSites.any { host == it || host.endsWith(".$it") } }
+        ?.let { "https://www.google.com/s2/favicons?domain=$it&sz=128" }

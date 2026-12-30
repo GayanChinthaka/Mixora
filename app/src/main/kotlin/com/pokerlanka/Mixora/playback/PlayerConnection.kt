@@ -25,6 +25,7 @@ import com.pokerlanka.mixora.extensions.metadata
 import com.pokerlanka.mixora.extensions.toMediaItem
 import com.pokerlanka.mixora.extensions.togglePlayPause
 import com.pokerlanka.mixora.extensions.toggleRepeatMode
+import com.pokerlanka.mixora.models.isRadioId
 import com.pokerlanka.mixora.playback.MusicService.MusicBinder
 import com.pokerlanka.mixora.playback.queues.Queue
 import com.pokerlanka.mixora.utils.dataStore
@@ -424,8 +425,9 @@ class PlayerConnection(
             }
 
             // Logic to mimic standard seekToPrevious behavior but with explicit callbacks
-            // If we are more than 3 seconds in, just restart the song
-            if (player.currentPosition > 3000 || !player.hasPreviousMediaItem()) {
+            // If we are more than 3 seconds in, just restart the song. A station has no start to go back to.
+            val isRadio = player.currentMediaItem?.mediaId?.isRadioId == true
+            if ((player.currentPosition > 3000 && !isRadio) || !player.hasPreviousMediaItem()) {
                 player.seekTo(0)
                 if (player.playbackState == Player.STATE_IDLE || player.playbackState == Player.STATE_ENDED) {
                     player.prepare()

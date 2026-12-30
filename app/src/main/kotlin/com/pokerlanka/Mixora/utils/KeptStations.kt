@@ -26,6 +26,9 @@ private fun decodeStations(saved: String?): List<RadioStation> =
     saved
         ?.let { runCatching { stationJson.decodeFromString<List<RadioStation>>(it) }.getOrNull() }
         .orEmpty()
+        // One kept before the app knew it had perhaps no logo, and another address of the same stream.
+        .map { LankanStations.byStream(it.streamUrl) ?: it }
+        .distinctBy { it.streamUrl }
 
 /** The stations the user keeps, newest first. */
 val Context.keptStations: Flow<List<RadioStation>>

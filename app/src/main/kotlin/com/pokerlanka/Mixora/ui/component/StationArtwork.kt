@@ -18,10 +18,14 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.painterResource
 import coil3.compose.AsyncImage
 import com.pokerlanka.mixora.R
+
+/** A browser tab icon this small is only a blur at the size of a logo. */
+private const val MIN_LOGO_PIXELS = 32
 
 /** A station's logo. Many stations have none, or one that no longer loads, and get a radio instead. */
 @Composable
@@ -47,8 +51,8 @@ fun StationArtwork(
                 model = iconUrl,
                 contentDescription = null,
                 contentScale = ContentScale.Fit,
-                onSuccess = { isLoaded = true },
-                modifier = Modifier.fillMaxSize(),
+                onSuccess = { isLoaded = it.result.image.width >= MIN_LOGO_PIXELS },
+                modifier = Modifier.fillMaxSize().alpha(if (isLoaded) 1f else 0f),
             )
         }
     }

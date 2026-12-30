@@ -24,6 +24,7 @@ import androidx.compose.foundation.layout.systemBars
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -250,10 +251,10 @@ fun RadioScreen(
                     )
                 }
             }
-            items(
+            itemsIndexed(
                 items = stations,
-                key = { it.mediaId },
-            ) { station ->
+                key = { _, station -> station.mediaId },
+            ) { index, station ->
                 val isActive = station.mediaId == mediaMetadata?.id
                 StationRow(
                     station = station,
@@ -269,7 +270,8 @@ fun RadioScreen(
                                 playerConnection.playQueue(
                                     ListQueue(
                                         title = radioTitle,
-                                        items = listOf(station.toMediaMetadata().toMediaItem()),
+                                        items = stations.map { it.toMediaMetadata().toMediaItem() },
+                                        startIndex = index,
                                     ),
                                 )
                             }

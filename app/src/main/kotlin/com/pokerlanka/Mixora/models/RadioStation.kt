@@ -7,6 +7,7 @@
 package com.pokerlanka.mixora.models
 
 import androidx.compose.runtime.Immutable
+import com.pokerlanka.mixora.utils.LankanStations
 import kotlinx.serialization.Serializable
 
 /**
@@ -49,7 +50,7 @@ val MediaMetadata.isRadio: Boolean
 
 fun MediaMetadata.toRadioStation(): RadioStation? =
     id.radioStreamUrl?.let { url ->
-        RadioStation(
+        LankanStations.byStream(url) ?: RadioStation(
             streamUrl = url,
             name = title,
             detail = artists.firstOrNull()?.name.orEmpty(),

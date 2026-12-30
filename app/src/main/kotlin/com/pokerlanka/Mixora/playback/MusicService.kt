@@ -411,6 +411,9 @@ class MusicService :
     private var reconnectingStationId: String? = null
     private var stationReconnects = 0
     private var stationPausedAt = 0L
+
+    /** The repeat mode is the one of a station list now, not the one the user chose for songs. */
+    private var isRepeatingStations = false
     // True only when stopOnError() paused playback purely because of a network outage
     // (waitOnNetworkError exhausting its attempts). Lets triggerRetry() know it's safe —
     // and necessary — to explicitly resume playback once connectivity returns, rather than
@@ -2054,6 +2057,7 @@ class MusicService :
             (lastTransitionedMediaId?.isRadioId == true) != (mediaItem?.mediaId?.isRadioId == true)
         lastTransitionedMediaId = mediaItem?.mediaId
         if (changedToOrFromRadio) updateNotification()
+        updateStationRepeat()
         initialBufferRecoveryJob?.cancel()
         initialBufferRecoveryJob = null
         initialBufferRecoveryAttemptedMediaId = null
@@ -2354,8 +2358,18 @@ class MusicService :
         }
     }
 
+    /** The station after the last one is the first, wherever next is pressed. */
+    private fun updateStationRepeat() {
+        val isStationList = player.currentMediaItem?.mediaId?.isRadioId == true && player.mediaItemCount > 1
+        if (isStationList == isRepeatingStations) return
+        isRepeatingStations = isStationList
+        player.repeatMode =
+            if (isStationList) REPEAT_MODE_ALL else dataStore.get(RepeatModeKey, REPEAT_MODE_OFF)
+    }
+
     override fun onRepeatModeChanged(repeatMode: Int) {
         updateNotification()
+        if (isRepeatingStations) return
         scope.launch {
             safeDataStoreEdit { settings ->
                 settings[RepeatModeKey] = repeatMode
@@ -3940,6 +3954,16 @@ class MusicService :
     ) {
         if (reason == Player.DISCONTINUITY_REASON_SEEK) {
             scheduleCrossfade()
+        }
+
+        // A live stream has no end: the station dropped the connection, and the player went on to the
+        // next one in the list. Only the user changes the station.
+        if (reason == Player.DISCONTINUITY_REASON_AUTO_TRANSITION &&
+            oldPosition.mediaItem?.mediaId?.isRadioId == true
+        ) {
+            if (oldPosition.positionMs > STATION_STABLE_MS) stationReconnects = 0
+            player.seekToDefaultPosition(oldPosition.mediaItemIndex)
+            reconnectStation()
         }
     }
 
