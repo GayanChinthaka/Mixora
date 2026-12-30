@@ -298,7 +298,7 @@
     <string name="day_sat">Sat</string>
 
     <!-- Theme & Color Palette -->
-    <string name="theme_system_default">System default</string>
+    <string name="theme_system_default">System</string>
     <string name="theme_dark">Dark</string>
     <string name="theme_light">Light</string>
     <string name="pure_black_desc">Use pure AMOLED black for surfaces in dark mode</string>
