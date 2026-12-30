@@ -360,20 +360,14 @@ fun BottomSheetPlayer(
             if (darkTheme == DarkMode.AUTO) isSystemInDarkTheme else darkTheme == DarkMode.ON
         }
 
-    val shouldUseDarkButtonColors =
-        remember(playerBackground, useDarkTheme, isLyricsThumbnailBg) {
-            when {
-                isLyricsThumbnailBg -> true
-                playerBackground == PlayerBackgroundStyle.BLUR || playerBackground == PlayerBackgroundStyle.GRADIENT -> true
-                else -> useDarkTheme
-            }
-        }
-
     val isPlaying by playerConnection.isPlaying.collectAsState()
     val isKeepScreenOn by rememberPreference(KeepScreenOn, false)
     // The lyrics pane always keeps the screen awake, playing or paused, so the user can read along
     // without touching the phone. The setting only covers the plain expanded player.
     val keepScreenOn = (isPlaying && isKeepScreenOn) || showInlineLyrics
+
+    // Read when the effect ends: by then the theme may have changed, and the old one would hide the icons.
+    val currentUseDarkTheme by rememberUpdatedState(useDarkTheme)
 
     DisposableEffect(
         playerBackground,
@@ -418,7 +412,7 @@ fun BottomSheetPlayer(
         onDispose {
             if (window != null) {
                 val insetsController = WindowCompat.getInsetsController(window, window.decorView)
-                insetsController.isAppearanceLightStatusBars = !useDarkTheme
+                insetsController.isAppearanceLightStatusBars = !currentUseDarkTheme
                 insetsController.show(WindowInsetsCompat.Type.statusBars())
                 window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
             }
@@ -548,7 +542,6 @@ fun BottomSheetPlayer(
         }
     }
 
-    val defaultGradientColors = listOf(MaterialTheme.colorScheme.surface, MaterialTheme.colorScheme.surfaceVariant)
     val fallbackColor = MaterialTheme.colorScheme.surface.toArgb()
 
     LaunchedEffect(mediaMetadata?.id, playerBackground, isLyricsThumbnailBg) {

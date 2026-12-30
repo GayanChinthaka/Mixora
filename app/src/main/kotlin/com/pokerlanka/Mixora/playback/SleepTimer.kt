@@ -22,6 +22,7 @@ import kotlin.time.Duration.Companion.minutes
 class SleepTimer(
     private val scope: CoroutineScope,
     var player: Player,
+    private val onPause: () -> Unit = {},
     private val onVolumeMultiplierChanged: (Float) -> Unit = {},
 ) : Player.Listener {
     private companion object {
@@ -153,6 +154,7 @@ class SleepTimer(
         triggerTime = -1L
         updateVolumeMultiplier(1f)
         player.pause()
+        onPause()
     }
 
     private fun updateVolumeMultiplierForRemainingTime(remainingMs: Long) {

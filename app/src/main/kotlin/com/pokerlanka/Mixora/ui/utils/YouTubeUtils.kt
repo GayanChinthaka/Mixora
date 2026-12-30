@@ -16,7 +16,6 @@ const val PLAYER_ARTWORK_SIZE = 512
 const val HEADER_ARTWORK_SIZE = 512
 const val GRID_THUMBNAIL_SIZE = 288
 const val LIST_THUMBNAIL_SIZE = 200
-const val MINI_PLAYER_THUMBNAIL_SIZE = 120
 
 fun String.resize(
     width: Int? = null,
@@ -32,12 +31,13 @@ fun String.resize(
         val (W, H) = group.drop(1).map { it.toInt() }
         var w = width
         var h = height
-        if (w != null && h == null) h = (w / W) * H
-        if (w == null && h != null) w = (h / H) * W
+        if (w != null && h == null) h = w * H / W
+        if (w == null && h != null) w = h * W / H
         return "${split("=w")[0]}=w$w-h$h-p-l90-rj"
     }
-    if (this matches "https://yt3\\.ggpht\\.com/.*=s(\\d+)".toRegex()) {
-        return "$this-s${width ?: height}"
+    if (this matches "https://yt3\\.ggpht\\.com/.*=s(\\d+).*".toRegex()) {
+        val base = substringBeforeLast("=s")
+        return if (width != null && height != null) "$base=w$width-h$height-p-l90-rj" else "$base=s${width ?: height}"
     }
     return this
 }

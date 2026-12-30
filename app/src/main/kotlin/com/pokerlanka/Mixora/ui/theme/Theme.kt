@@ -35,8 +35,6 @@ import com.materialkolor.PaletteStyle
 import com.materialkolor.dynamicColorScheme
 import com.materialkolor.ktx.toHct
 import com.materialkolor.score.Score
-import kotlinx.serialization.Serializable
-import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.jsonObject
@@ -296,16 +294,6 @@ val ColorSaver = object : Saver<Color, Int> {
     override fun SaverScope.save(value: Color): Int = value.toArgb()
 }
 
-@Serializable
-data class ThemeExportV1(
-    val version: Int = 1,
-    val name: String? = null,
-    val primary: String,
-    val secondary: String,
-    val tertiary: String,
-    val neutral: String,
-)
-
 object ThemeSeedPaletteCodec {
     private const val PreferencePrefix = "seedPalette:"
     private val json =
@@ -315,24 +303,6 @@ object ThemeSeedPaletteCodec {
             encodeDefaults = true
             isLenient = true
         }
-
-    fun encodeForPreference(
-        palette: ThemeSeedPalette,
-        name: String? = null,
-    ): String {
-        val payload =
-            json.encodeToString(
-                ThemeExportV1(
-                    name = name,
-                    primary = palette.primary.toHexArgbString(),
-                    secondary = palette.secondary.toHexArgbString(),
-                    tertiary = palette.tertiary.toHexArgbString(),
-                    neutral = palette.neutral.toHexArgbString(),
-                ),
-            )
-        val b64 = Base64.encodeToString(payload.toByteArray(Charsets.UTF_8), Base64.URL_SAFE or Base64.NO_WRAP)
-        return PreferencePrefix + b64
-    }
 
     fun decodeFromPreference(value: String): ThemeSeedPalette? {
         if (!value.startsWith(PreferencePrefix)) return null
@@ -345,20 +315,6 @@ object ThemeSeedPaletteCodec {
                 ?: return null
         return decodeFromJson(decoded)
     }
-
-    fun encodeAsJson(
-        palette: ThemeSeedPalette,
-        name: String? = null,
-    ): String =
-        json.encodeToString(
-            ThemeExportV1(
-                name = name,
-                primary = palette.primary.toHexArgbString(),
-                secondary = palette.secondary.toHexArgbString(),
-                tertiary = palette.tertiary.toHexArgbString(),
-                neutral = palette.neutral.toHexArgbString(),
-            ),
-        )
 
     fun decodeFromJson(text: String): ThemeSeedPalette? {
         val trimmed = text.trim()
@@ -436,8 +392,6 @@ object ThemeSeedPaletteCodec {
             ThemeSeedPalette(primary, secondary, tertiary, neutral)
         }.getOrNull()
     }
-
-    private fun Color.toHexArgbString(): String = String.format("#%08X", this.toArgb())
 
     private fun String.toColorOrNull(): Color? {
         val normalized = trim()

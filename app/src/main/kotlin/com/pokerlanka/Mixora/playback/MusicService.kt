@@ -259,7 +259,6 @@ class MusicService :
 
     private lateinit var audioManager: AudioManager
     private var audioFocusRequest: AudioFocusRequest? = null
-    private var lastAudioFocusState = AudioManager.AUDIOFOCUS_NONE
     private var wasPlayingBeforeAudioFocusLoss = false
     private var hasAudioFocus = false
     private var reentrantFocusGain = false
@@ -365,7 +364,6 @@ class MusicService :
     private var fadingPlayer: ExoPlayer? = null
     private var isCrossfading = false
     private var crossfadeJob: Job? = null
-    private var isRunning = false
     private var mediaSession: MediaLibrarySession? = null
     private var controllerFuture: com.google.common.util.concurrent.ListenableFuture<MediaController>? = null
 
@@ -577,9 +575,15 @@ class MusicService :
         player.addListener(this@MusicService)
 
         sleepTimer =
-            SleepTimer(scope, player) { multiplier ->
-                sleepTimerVolumeMultiplier.value = multiplier
-            }
+            SleepTimer(
+                scope = scope,
+                player = player,
+                onPause = {
+                    // The TV plays on its own, so pausing the phone's player does not stop it.
+                    if (castConnectionHandler?.isCasting?.value == true) castConnectionHandler?.pause()
+                },
+                onVolumeMultiplierChanged = { sleepTimerVolumeMultiplier.value = it },
+            )
         player.addListener(sleepTimer!!)
 
         playerInitialized.value = true
@@ -690,6 +694,8 @@ class MusicService :
                     val mediaId = player.currentMediaItem?.mediaId ?: return@collect
                     // A station has the one quality it sends.
                     if (mediaId.isRadioId) return@collect
+                    // A download keeps the quality it was saved in.
+                    if (withContext(Dispatchers.IO) { downloadCache.getCachedSpans(mediaId).isNotEmpty() }) return@collect
                     val currentPosition = player.currentPosition
                     val wasPlaying = player.isPlaying
                     val currentIndex = player.currentMediaItemIndex
@@ -702,8 +708,7 @@ class MusicService :
                     runBlocking(Dispatchers.IO) {
                         try {
                             playerCache.removeResource(mediaId)
-                            downloadCache.removeResource(mediaId)
-                            Timber.tag(TAG).d("Cleared player and download cache for $mediaId")
+                            Timber.tag(TAG).d("Cleared player cache for $mediaId")
                         } catch (e: Exception) {
                             Timber.tag(TAG).e(e, "Failed to clear cache for $mediaId")
                         }
@@ -986,7 +991,6 @@ class MusicService :
                 }
 
                 applyEffectiveVolume()
-                lastAudioFocusState = focusChange
             }
 
             AudioManager.AUDIOFOCUS_LOSS -> {
@@ -997,7 +1001,6 @@ class MusicService :
                     player.pause()
                 }
                 abandonAudioFocus()
-                lastAudioFocusState = focusChange
             }
 
             AudioManager.AUDIOFOCUS_LOSS_TRANSIENT -> {
@@ -1007,7 +1010,6 @@ class MusicService :
                 if (player.isPlaying) {
                     player.pause()
                 }
-                lastAudioFocusState = focusChange
             }
 
             AudioManager.AUDIOFOCUS_LOSS_TRANSIENT_CAN_DUCK -> {
@@ -1017,14 +1019,12 @@ class MusicService :
                 if (player.isPlaying) {
                     applyEffectiveVolume()
                 }
-                lastAudioFocusState = focusChange
             }
 
             AudioManager.AUDIOFOCUS_GAIN_TRANSIENT_MAY_DUCK -> {
                 hasAudioFocus = true
                 audioFocusVolumeMultiplier.value = 1f
                 applyEffectiveVolume()
-                lastAudioFocusState = focusChange
             }
         }
     }
@@ -1054,8 +1054,6 @@ class MusicService :
         runCatching { filesDir.resolve(PERSISTENT_AUTOMIX_FILE).delete() }
         runCatching { filesDir.resolve(PERSISTENT_PLAYER_STATE_FILE).delete() }
     }
-
-    fun hasAudioFocusForPlayback(): Boolean = hasAudioFocus
 
     private fun waitOnNetworkError() {
         if (waitingForNetworkConnection.value) return
@@ -1340,6 +1338,8 @@ class MusicService :
         }
     }
 
+    private var queueLoadJob: Job? = null
+
     fun playQueue(
         queue: Queue,
         playWhenReady: Boolean = true,
@@ -1357,6 +1357,8 @@ class MusicService :
             return
         }
 
+        // The queue asked for before this one may still be loading, and would add its songs to this one.
+        queueLoadJob?.cancel()
         currentQueue = queue
         queueTitle.value = null
         if (!restoringQueue) {
@@ -1367,7 +1369,7 @@ class MusicService :
             player.prepare()
             player.playWhenReady = playWhenReady
         }
-        scope.launch(SilentHandler) {
+        queueLoadJob = scope.launch(SilentHandler) {
             val initialStatus =
                 withContext(Dispatchers.IO) {
                     queue
@@ -1414,6 +1416,7 @@ class MusicService :
     }
 
     fun adoptQueue(queue: Queue, title: String? = null) {
+        queueLoadJob?.cancel()
         currentQueue = queue
         queueTitle.value = title
     }
@@ -1431,7 +1434,8 @@ class MusicService :
         val currentIndex = player.currentMediaItemIndex
         val currentMediaId = currentMediaMetadata.id
 
-        scope.launch(SilentHandler) {
+        queueLoadJob?.cancel()
+        queueLoadJob = scope.launch(SilentHandler) {
             // Use simple videoId to let YouTube personalize recommendations
             val radioQueue =
                 YouTubeQueue(
@@ -1473,6 +1477,8 @@ class MusicService :
                 }
 
                 currentQueue = radioQueue
+            } catch (e: CancellationException) {
+                throw e
             } catch (e: Exception) {
                 try {
                     val nextResult =
@@ -1510,16 +1516,6 @@ class MusicService :
                 } catch (_: Exception) {
                 }
             }
-        }
-    }
-
-    fun getAutomixAlbum(albumId: String) {
-        scope.launch(SilentHandler) {
-            YouTube
-                .album(albumId)
-                .onSuccess {
-                    getAutomix(it.album.playlistId)
-                }
         }
     }
 
@@ -2116,15 +2112,16 @@ class MusicService :
             player.mediaItemCount - player.currentMediaItemIndex <= 5 &&
             currentQueue.hasNextPage()
         ) {
+            val queue = currentQueue
             scope.launch(SilentHandler) {
                 val mediaItems =
                     withContext(Dispatchers.IO) {
-                        currentQueue
+                        queue
                             .nextPage()
                             .filterExplicit(cachedHideExplicit)
                             .filterVideoSongs(cachedHideVideoSongs)
                     }
-                if (player.playbackState != STATE_IDLE && mediaItems.isNotEmpty()) {
+                if (queue === currentQueue && player.playbackState != STATE_IDLE && mediaItems.isNotEmpty()) {
                     player.addMediaItems(mediaItems)
                     if (player.shuffleModeEnabled) {
                         applyShuffleOrder(player.currentMediaItemIndex, player.mediaItemCount)
@@ -3447,25 +3444,6 @@ class MusicService :
         }
     }
 
-    /**
-     * [Context.startForegroundService] requires [startForeground] to succeed quickly. If we cannot
-     * enter the foreground state, stop immediately so the system does not ANR the app process.
-     */
-    private fun ensureStartedAsForegroundOrStop(): Boolean =
-        startForegroundSafely(
-            notification = createFallbackForegroundNotification(),
-            deniedMessage = "Foreground service start not allowed; stopping service to avoid ANR",
-            failureMessage = "Failed to enter foreground; stopping service to avoid ANR",
-        )
-
-    private fun ensureForegroundWithLatestNotificationOrStop(): Boolean =
-        startForegroundSafely(
-            notification = latestMediaNotification ?: createFallbackForegroundNotification(),
-            deniedMessage = "Foreground promotion denied during notification update; stopping service",
-            failureMessage = "Failed to promote service during notification update; stopping service",
-            stopOnFailure = true,
-        )
-
     private fun tryEnsureForegroundWithLatestNotification(): Boolean =
         startForegroundSafely(
             notification = latestMediaNotification ?: createFallbackForegroundNotification(),
@@ -3903,7 +3881,7 @@ class MusicService :
                     if (player.isPlaying) {
                         updateWidgetUI(true)
                     }
-                    delay(200)
+                    delay(WIDGET_UPDATE_INTERVAL_MS)
                 }
             }
     }
@@ -3911,23 +3889,6 @@ class MusicService :
     private fun stopWidgetUpdates() {
         widgetUpdateJob?.cancel()
         widgetUpdateJob = null
-    }
-
-    private fun shareSong() {
-        val songData = currentSong.value
-        val songId = songData?.song?.id ?: return
-
-        val shareIntent =
-            Intent(Intent.ACTION_SEND).apply {
-                type = "text/plain"
-                putExtra(Intent.EXTRA_TEXT, "https://music.youtube.com/watch?v=$songId")
-                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-            }
-        startActivity(
-            Intent.createChooser(shareIntent, null).apply {
-                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-            },
-        )
     }
 
     /**
@@ -4048,6 +4009,10 @@ class MusicService :
         }
 
         secPlayer.setMediaItems(items)
+        // The next player goes on in the same shuffled order; a new one would repeat songs already played.
+        if (savedShuffleEnabled) {
+            secPlayer.setShuffleOrder(DefaultShuffleOrder(currentShuffleOrder(), System.currentTimeMillis()))
+        }
         secPlayer.seekTo(targetIndex, 0)
         secPlayer.volume = 0f
 
@@ -4069,10 +4034,18 @@ class MusicService :
         }
 
         performCrossfadeSwap()
+    }
 
-        if (savedShuffleEnabled) {
-            applyShuffleOrder(player.currentMediaItemIndex, player.mediaItemCount)
+    /** The positions of the player's songs in the order shuffle plays them. */
+    private fun currentShuffleOrder(): IntArray {
+        val timeline = player.currentTimeline
+        val order = ArrayList<Int>(timeline.windowCount)
+        var index = timeline.getFirstWindowIndex(/* shuffleModeEnabled = */ true)
+        while (index != C.INDEX_UNSET) {
+            order.add(index)
+            index = timeline.getNextWindowIndex(index, Player.REPEAT_MODE_OFF, /* shuffleModeEnabled = */ true)
         }
+        return order.toIntArray()
     }
 
     private fun performCrossfadeSwap() {
@@ -4195,6 +4168,7 @@ class MusicService :
     }
 
     companion object {
+        private const val WIDGET_UPDATE_INTERVAL_MS = 1000L
         const val ROOT = "root"
         const val SONG = "song"
         const val ARTIST = "artist"

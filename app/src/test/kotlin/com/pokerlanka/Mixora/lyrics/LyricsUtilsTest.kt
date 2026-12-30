@@ -48,9 +48,9 @@ class LyricsUtilsTest {
     }
 
     @Test
-    fun `cleanTitleForSearch returns clean title without artist prefix`() {
-        assertEquals("Freedom", LyricsUtils.cleanTitleForSearch("Akon - Freedom (Official Video)", "Akon"))
-        assertEquals("Freedom", LyricsUtils.cleanTitleForSearch("Akon - Freedom"))
-        assertEquals("Freedom", LyricsUtils.cleanTitleForSearch("Freedom (Audio)"))
+    fun `cleaned title has no artist prefix`() {
+        assertEquals("Freedom", LyricsUtils.cleanTitleAndArtist("Akon - Freedom (Official Video)", "Akon").first)
+        assertEquals("Freedom", LyricsUtils.cleanTitleAndArtist("Akon - Freedom").first)
+        assertEquals("Freedom", LyricsUtils.cleanTitleAndArtist("Freedom (Audio)").first)
     }
 }

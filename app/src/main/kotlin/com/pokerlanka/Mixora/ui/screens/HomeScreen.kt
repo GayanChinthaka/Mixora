@@ -179,29 +179,28 @@ import kotlin.random.Random
 
 sealed class HomeSection(
     val id: String,
-    val baseWeight: Int,
 ) {
-    data object SpeedDial : HomeSection("speed_dial", 100)
+    data object SpeedDial : HomeSection("speed_dial")
 
-    data object QuickPicks : HomeSection("quick_picks", 90)
+    data object QuickPicks : HomeSection("quick_picks")
 
-    data object DailyDiscover : HomeSection("daily_discover", 80)
+    data object DailyDiscover : HomeSection("daily_discover")
 
-    data object KeepListening : HomeSection("keep_listening", 50)
+    data object KeepListening : HomeSection("keep_listening")
 
-    data object AccountPlaylists : HomeSection("account_playlists", 40)
+    data object AccountPlaylists : HomeSection("account_playlists")
 
-    data object ForgottenFavorites : HomeSection("forgotten_favorites", 30)
+    data object ForgottenFavorites : HomeSection("forgotten_favorites")
 
-    data object FromTheCommunity : HomeSection("from_the_community", 20)
+    data object FromTheCommunity : HomeSection("from_the_community")
 
     data class SimilarRecommendation(
         val index: Int,
-    ) : HomeSection("similar_recommendation_$index", 10)
+    ) : HomeSection("similar_recommendation_$index")
 
     data class HomePageSection(
         val index: Int,
-    ) : HomeSection("home_page_section_$index", 10)
+    ) : HomeSection("home_page_section_$index")
 }
 
 @Composable

@@ -56,7 +56,6 @@ import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.first
@@ -292,23 +291,7 @@ class HomeViewModel @Inject constructor(
     val accountName = MutableStateFlow("Guest")
     val accountImageUrl = MutableStateFlow<String?>(null)
 
-    private val _accountChannelsState = MutableStateFlow<AccountChannelsState>(AccountChannelsState.Empty)
-    val accountChannelsState: StateFlow<AccountChannelsState> = _accountChannelsState.asStateFlow()
-
-    fun togglePin(item: YTItem) {
-        viewModelScope.launch(Dispatchers.IO) {
-            val speedDialItem = SpeedDialItem.fromYTItem(item)
-            val isPinned = database.speedDialDao.isPinned(speedDialItem.id).first()
-            if (isPinned) {
-                database.speedDialDao.delete(speedDialItem.id)
-            } else {
-                database.speedDialDao.insert(speedDialItem)
-            }
-        }
-    }
-
     // Track last processed cookie to avoid unnecessary updates
-    private var lastProcessedCookie: String? = null
     // Track if we're currently processing account data
     private var isProcessingAccountData = false
 
@@ -789,7 +772,6 @@ class HomeViewModel @Inject constructor(
             }.collect { (cookie, isIncognito) ->
                 if (isProcessingAccountData) return@collect
 
-                lastProcessedCookie = cookie
                 isProcessingAccountData = true
 
                 try {

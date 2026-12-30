@@ -1391,7 +1391,7 @@ fun LocalPlaylistHeader(
                                     val playlistPage =
                                         YouTube
                                             .playlist(playlist.playlist.browseId!!)
-                                            .completed()
+                                            .completed(wholeOnly = true)
                                             .getOrNull() ?: return@launch
                                     database.transaction {
                                         clearPlaylist(playlist.id)

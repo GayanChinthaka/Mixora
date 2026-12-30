@@ -235,33 +235,6 @@ class OnlinePlaylistViewModel @Inject constructor(
         }
     }
 
-    fun loadMoreSongs() {
-        if (_isLoadingMore.value) return // Already loading more (manually)
-        
-        val tokenForManualLoad = continuation ?: return // No more songs to load
-
-        proactiveLoadJob?.cancel() // Cancel proactive loading to prioritize manual scroll
-        _isLoadingMore.value = true
-
-        viewModelScope.launch(Dispatchers.IO) {
-            YouTube.playlistContinuation(tokenForManualLoad)
-                .onSuccess { playlistContinuationPage ->
-                    val currentSongs = playlistSongs.value.toMutableList()
-                    currentSongs.addAll(playlistContinuationPage.songs)
-                    playlistSongs.value = applySongFilters(currentSongs)
-                    continuation = playlistContinuationPage.continuation
-                }.onFailure { throwable ->
-                    reportException(throwable)
-                }.also {
-                    _isLoadingMore.value = false
-                    // Resume proactive loading if there's still a continuation
-                    if (continuation != null && isActive) {
-                        startProactiveBackgroundLoading()
-                    }
-                }
-        }
-    }
-
     fun retry() {
         proactiveLoadJob?.cancel()
         fetchInitialPlaylistData() // This will also restart proactive loading if applicable

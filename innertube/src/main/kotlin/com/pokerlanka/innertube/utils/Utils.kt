@@ -5,14 +5,22 @@ import com.pokerlanka.innertube.pages.LibraryPage
 import com.pokerlanka.innertube.pages.PlaylistPage
 import java.security.MessageDigest
 
+private const val MAX_PAGES = 50
+private const val MAX_PAGES_WHOLE = 500
+
+/**
+ * Loads the remaining pages. If one of them fails, the songs loaded so far are returned, unless
+ * [wholeOnly] is set: then the result is a failure, for callers that would take a missing song
+ * for a removed one.
+ */
 @JvmName("completedLibrary")
-suspend fun Result<PlaylistPage>.completed(): Result<PlaylistPage> = runCatching {
+suspend fun Result<PlaylistPage>.completed(wholeOnly: Boolean = false): Result<PlaylistPage> = runCatching {
     val page = getOrThrow()
     val songs = page.songs.toMutableList()
     var continuation = page.songsContinuation
     val seenContinuations = mutableSetOf<String>()
     var requestCount = 0
-    val maxRequests = 50
+    val maxRequests = if (wholeOnly) MAX_PAGES_WHOLE else MAX_PAGES
     var consecutiveEmptyResponses = 0
     
     while (continuation != null && requestCount < maxRequests) {
@@ -22,7 +30,8 @@ suspend fun Result<PlaylistPage>.completed(): Result<PlaylistPage> = runCatching
         seenContinuations.add(continuation)
         requestCount++
         
-        val continuationPage = YouTube.playlistContinuation(continuation).getOrNull() ?: break
+        val continuationPage = YouTube.playlistContinuation(continuation)
+            .let { if (wholeOnly) it.getOrThrow() else it.getOrNull() } ?: break
         
         if (continuationPage.songs.isEmpty()) {
             consecutiveEmptyResponses++
@@ -43,13 +52,13 @@ suspend fun Result<PlaylistPage>.completed(): Result<PlaylistPage> = runCatching
 }
 
 @JvmName("completedPlaylist")
-suspend fun Result<LibraryPage>.completed(): Result<LibraryPage> = runCatching {
+suspend fun Result<LibraryPage>.completed(wholeOnly: Boolean = false): Result<LibraryPage> = runCatching {
     val page = getOrThrow()
     val items = page.items.toMutableList()
     var continuation = page.continuation
     val seenContinuations = mutableSetOf<String>()
     var requestCount = 0
-    val maxRequests = 50
+    val maxRequests = if (wholeOnly) MAX_PAGES_WHOLE else MAX_PAGES
     var consecutiveEmptyResponses = 0
     
     while (continuation != null && requestCount < maxRequests) {
@@ -59,7 +68,8 @@ suspend fun Result<LibraryPage>.completed(): Result<LibraryPage> = runCatching {
         seenContinuations.add(continuation)
         requestCount++
         
-        val continuationPage = YouTube.libraryContinuation(continuation).getOrNull() ?: break
+        val continuationPage = YouTube.libraryContinuation(continuation)
+            .let { if (wholeOnly) it.getOrThrow() else it.getOrNull() } ?: break
         
         if (continuationPage.items.isEmpty()) {
             consecutiveEmptyResponses++

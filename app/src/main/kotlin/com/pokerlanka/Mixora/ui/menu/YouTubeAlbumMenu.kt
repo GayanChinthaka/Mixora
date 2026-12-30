@@ -9,7 +9,6 @@ package com.pokerlanka.mixora.ui.menu
 import android.annotation.SuppressLint
 import android.content.Intent
 import android.content.res.Configuration
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.PaddingValues
@@ -28,7 +27,6 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.ListItem
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -44,7 +42,6 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
@@ -66,8 +63,6 @@ import com.pokerlanka.mixora.LocalPlayerConnection
 import com.pokerlanka.mixora.LocalSyncUtils
 import com.pokerlanka.mixora.R
 import com.pokerlanka.mixora.constants.ListItemHeight
-import com.pokerlanka.mixora.constants.ListThumbnailSize
-import com.pokerlanka.mixora.db.entities.Song
 import com.pokerlanka.mixora.db.entities.SpeedDialItem
 import com.pokerlanka.mixora.extensions.toMediaItem
 import com.pokerlanka.mixora.playback.ExoDownloadService
@@ -77,7 +72,6 @@ import com.pokerlanka.mixora.ui.component.Material3MenuGroup
 import com.pokerlanka.mixora.ui.component.Material3MenuItemData
 import com.pokerlanka.mixora.ui.component.NewAction
 import com.pokerlanka.mixora.ui.component.NewActionGrid
-import com.pokerlanka.mixora.ui.component.SongListItem
 import com.pokerlanka.mixora.ui.component.YouTubeListItem
 import com.pokerlanka.mixora.utils.reportException
 import kotlinx.coroutines.Dispatchers
@@ -143,58 +137,11 @@ fun YouTubeAlbumMenu(
         mutableStateOf(false)
     }
 
-    var showErrorPlaylistAddDialog by rememberSaveable {
-        mutableStateOf(false)
-    }
-
-    val notAddedList by remember {
-        mutableStateOf(mutableListOf<Song>())
-    }
-
     AddToPlaylistDialog(
         isVisible = showChoosePlaylistDialog,
-        onGetSong = { playlist ->
-            coroutineScope.launch(Dispatchers.IO) {
-                playlist.playlist.browseId?.let { playlistId ->
-                    album?.album?.playlistId?.let { addPlaylistId ->
-                        YouTube.addPlaylistToPlaylist(playlistId, addPlaylistId)
-                    }
-                }
-            }
-            album?.songs?.map { it.id }.orEmpty()
-        },
-        onGetSongIds = { album?.songs?.map { it.id }.orEmpty() },
+        onGetSong = { album?.songs?.map { it.id }.orEmpty() },
         onDismiss = { showChoosePlaylistDialog = false }
     )
-
-    if (showErrorPlaylistAddDialog) {
-        ListDialog(
-            onDismiss = {
-                showErrorPlaylistAddDialog = false
-                onDismiss()
-            },
-        ) {
-            item {
-                ListItem(
-                    modifier = Modifier.clickable { showErrorPlaylistAddDialog = false },
-                    leadingContent = {
-                        Image(
-                            painter = painterResource(R.drawable.close),
-                            contentDescription = null,
-                            colorFilter = ColorFilter.tint(MaterialTheme.colorScheme.onBackground),
-                            modifier = Modifier.size(ListThumbnailSize),
-                        )
-                    },
-                ) {
-                    Text(text = stringResource(R.string.already_in_playlist))
-                }
-            }
-
-            items(notAddedList) { song ->
-                SongListItem(song = song)
-            }
-        }
-    }
 
     var showSelectArtistDialog by rememberSaveable {
         mutableStateOf(false)

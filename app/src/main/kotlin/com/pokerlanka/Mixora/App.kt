@@ -95,7 +95,13 @@ class App :
 
         // Plant logging BEFORE cipher init so the synchronous config-store load
         // (bundled asset + cached overlay) is captured, not just the async remote refresh.
-        Timber.plant(Timber.DebugTree())
+        Timber.plant(
+            object : Timber.DebugTree() {
+                // The phone's log can be read in bug reports, so a release keeps only the problems.
+                override fun isLoggable(tag: String?, priority: Int) =
+                    BuildConfig.DEBUG || priority >= android.util.Log.WARN
+            },
+        )
 
         // Initialize cipher deobfuscator for WEB_REMIX streaming
         CipherDeobfuscator.initialize(this)
@@ -431,17 +437,9 @@ class App :
 
             // Immediately clear YouTube object's auth state
             Timber.d("forgetAccount: Clearing YouTube object auth state")
-            Timber.d(
-                "forgetAccount: Before - cookie=${YouTube.cookie?.take(
-                    50,
-                )}, visitorData=${YouTube.visitorData?.take(20)}, dataSyncId=${YouTube.dataSyncId?.take(20)}",
-            )
             YouTube.cookie = null
             YouTube.visitorData = null
             YouTube.dataSyncId = null
-            Timber.d(
-                "forgetAccount: After - cookie=${YouTube.cookie}, visitorData=${YouTube.visitorData}, dataSyncId=${YouTube.dataSyncId}",
-            )
 
             // Drop the YouTube session. The Google session is kept unless the user explicitly
             // asked to sign out of Google, so that signing back in is a single tap.

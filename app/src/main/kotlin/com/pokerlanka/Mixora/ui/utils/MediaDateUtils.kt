@@ -18,8 +18,6 @@ data class FormattedMediaDate(
     val label: String,
     val dateText: String,
 ) {
-    val fullText: String
-        get() = "$label: $dateText"
 }
 
 object MediaDateCache {
@@ -33,8 +31,6 @@ object MediaDateCache {
         }
         return result
     }
-
-    fun getCached(videoId: String): MediaInfo? = cache[videoId]
 }
 
 @Composable

@@ -91,12 +91,6 @@ enum class DarkMode {
     AUTO,
 }
 
-enum class NavigationTab {
-    HOME,
-    SEARCH,
-    LIBRARY,
-}
-
 /** The playlists the app makes itself, which the library can show or hide. */
 private enum class LibraryPlaylist(
     val key: Preferences.Key<Boolean>,

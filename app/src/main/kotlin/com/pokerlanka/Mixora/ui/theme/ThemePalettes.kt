@@ -776,40 +776,6 @@ object ThemePalettes {
     fun findByPrimaryColor(colorHex: String): ThemePalette? = allPalettes.find { it.primary.toHexString() == colorHex }
 
     fun findById(id: String): ThemePalette? = allPalettes.find { it.id == id }
-
-    fun getRandomPalette(): ThemePalette = allPalettes.random()
-
-    fun generateRandomPalette(): ThemePalette {
-        val random = java.util.Random()
-        val primaryHue = random.nextFloat() * 360f
-        val primarySaturation = 0.5f + random.nextFloat() * 0.4f
-        val primaryLightness = 0.4f + random.nextFloat() * 0.25f
-        val primary = hsvToColor(primaryHue, primarySaturation, primaryLightness)
-        val secondaryHue = (primaryHue + 30f + random.nextFloat() * 60f) % 360f
-        val secondary = hsvToColor(secondaryHue, primarySaturation * 0.9f, primaryLightness * 1.1f)
-        val tertiaryHue = (primaryHue - 30f - random.nextFloat() * 60f + 360f) % 360f
-        val tertiary = hsvToColor(tertiaryHue, primarySaturation * 0.8f, primaryLightness * 0.95f)
-        val neutralHue = (primaryHue + random.nextFloat() * 20f - 10f) % 360f
-        val neutral = hsvToColor(neutralHue, 0.1f, primaryLightness * 0.8f)
-        return ThemePalette(
-            id = "random_" + System.currentTimeMillis(),
-            nameResId = R.string.palette_custom,
-            primary = primary,
-            secondary = secondary,
-            tertiary = tertiary,
-            neutral = neutral,
-        )
-    }
-
-    private fun hsvToColor(
-        hue: Float,
-        saturation: Float,
-        lightness: Float,
-    ): Color {
-        val hsv = floatArrayOf(hue, saturation.coerceIn(0f, 1f), lightness.coerceIn(0f, 1f))
-        val argb = android.graphics.Color.HSVToColor(hsv)
-        return Color(argb)
-    }
 }
 
 fun Color.toHexString(): String {

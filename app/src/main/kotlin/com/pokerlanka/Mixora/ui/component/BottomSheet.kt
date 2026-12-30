@@ -248,12 +248,6 @@ class BottomSheetState(
         }
     }
     
-    suspend fun dismissAndWait() {
-        targetAnchor = dismissedAnchor
-        onAnchorChanged(dismissedAnchor)
-        animatable.animateTo(animatable.lowerBound!!)
-    }
-
     fun snapTo(value: Dp) {
         coroutineScope.launch {
             animatable.snapTo(value)

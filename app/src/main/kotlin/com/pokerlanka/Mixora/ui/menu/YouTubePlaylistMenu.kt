@@ -10,27 +10,21 @@ import android.annotation.SuppressLint
 import android.content.Intent
 import android.content.res.Configuration
 import android.widget.Toast
-import androidx.compose.foundation.Image
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.asPaddingValues
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.systemBars
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.ListItem
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -44,10 +38,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
@@ -57,7 +48,6 @@ import androidx.core.net.toUri
 import androidx.media3.exoplayer.offline.Download
 import androidx.media3.exoplayer.offline.DownloadRequest
 import androidx.media3.exoplayer.offline.DownloadService
-import coil3.compose.AsyncImage
 import com.pokerlanka.innertube.YouTube
 import com.pokerlanka.innertube.models.PlaylistItem
 import com.pokerlanka.innertube.models.SongItem
@@ -67,18 +57,14 @@ import com.pokerlanka.mixora.LocalDownloadUtil
 import com.pokerlanka.mixora.LocalPlayerConnection
 import com.pokerlanka.mixora.LocalSyncUtils
 import com.pokerlanka.mixora.R
-import com.pokerlanka.mixora.constants.ListThumbnailSize
-import com.pokerlanka.mixora.constants.ThumbnailCornerRadius
 import com.pokerlanka.mixora.db.entities.PlaylistEntity
 import com.pokerlanka.mixora.db.entities.PlaylistSongMap
 import com.pokerlanka.mixora.db.entities.SpeedDialItem
 import com.pokerlanka.mixora.extensions.toMediaItem
-import com.pokerlanka.mixora.models.MediaMetadata
 import com.pokerlanka.mixora.models.toMediaMetadata
 import com.pokerlanka.mixora.playback.ExoDownloadService
 import com.pokerlanka.mixora.playback.queues.YouTubeQueue
 import com.pokerlanka.mixora.ui.component.DefaultDialog
-import com.pokerlanka.mixora.ui.component.ListDialog
 import com.pokerlanka.mixora.ui.component.Material3MenuGroup
 import com.pokerlanka.mixora.ui.component.Material3MenuItemData
 import com.pokerlanka.mixora.ui.component.NewAction
@@ -88,8 +74,6 @@ import com.pokerlanka.mixora.ui.utils.resize
 import com.pokerlanka.mixora.utils.exportYouTubePlaylistAsCSV
 import com.pokerlanka.mixora.utils.exportYouTubePlaylistAsM3U
 import com.pokerlanka.mixora.utils.getExportFileUri
-import com.pokerlanka.mixora.utils.joinByBullet
-import com.pokerlanka.mixora.utils.makeTimeString
 import com.pokerlanka.mixora.utils.saveToPublicDocuments
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -118,40 +102,31 @@ fun YouTubePlaylistMenu(
 
     var showChoosePlaylistDialog by rememberSaveable { mutableStateOf(false) }
     var showImportPlaylistDialog by rememberSaveable { mutableStateOf(false) }
-    var showErrorPlaylistAddDialog by rememberSaveable { mutableStateOf(false) }
 
-    val notAddedList by remember {
-        mutableStateOf(mutableListOf<MediaMetadata>())
+    // Home and search open this menu without the songs, so they are fetched when first needed.
+    var fetchedSongs by remember(playlist.id) { mutableStateOf<List<SongItem>>(emptyList()) }
+    val loadSongs: suspend () -> List<SongItem> = {
+        songs.ifEmpty { fetchedSongs }.ifEmpty {
+            YouTube
+                .playlist(playlist.id)
+                .completed()
+                .getOrNull()
+                ?.songs
+                .orEmpty()
+                .also { fetchedSongs = it }
+        }
     }
 
     AddToPlaylistDialog(
         isVisible = showChoosePlaylistDialog,
-        onGetSong = { targetPlaylist ->
-            val allSongs =
-                songs
-                    .ifEmpty {
-                        YouTube
-                            .playlist(targetPlaylist.id)
-                            .completed()
-                            .getOrNull()
-                            ?.songs
-                            .orEmpty()
-                    }.map {
-                        it.toMediaMetadata()
-                    }
+        onGetSong = {
+            val allSongs = loadSongs().map { it.toMediaMetadata() }
             database.withTransaction {
                 allSongs.forEach(::insert)
             }
-            coroutineScope.launch(Dispatchers.IO) {
-                targetPlaylist.playlist.browseId?.let { playlistId ->
-                    YouTube.addPlaylistToPlaylist(playlistId, targetPlaylist.id)
-                }
-            }
             allSongs.map { it.id }
         },
-        onGetSongIds = {
-            songs.map { it.id }
-        },
+        onGetSongIds = { loadSongs().map { it.id } },
         onDismiss = { showChoosePlaylistDialog = false },
     )
 
@@ -342,62 +317,6 @@ fun YouTubePlaylistMenu(
         playlistTitle = playlist.title,
         onDismiss = { showImportPlaylistDialog = false },
     )
-
-    if (showErrorPlaylistAddDialog) {
-        ListDialog(
-            onDismiss = {
-                showErrorPlaylistAddDialog = false
-                onDismiss()
-            },
-        ) {
-            item {
-                ListItem(
-                    modifier = Modifier.clickable { showErrorPlaylistAddDialog = false },
-                    leadingContent = {
-                        Image(
-                            painter = painterResource(R.drawable.close),
-                            contentDescription = null,
-                            colorFilter = ColorFilter.tint(MaterialTheme.colorScheme.onBackground),
-                            modifier = Modifier.size(ListThumbnailSize),
-                        )
-                    },
-                ) {
-                    Text(text = stringResource(R.string.already_in_playlist))
-                }
-            }
-
-            items(notAddedList) { song ->
-                ListItem(
-                    leadingContent = {
-                        Box(
-                            contentAlignment = Alignment.Center,
-                            modifier = Modifier.size(ListThumbnailSize),
-                        ) {
-                            AsyncImage(
-                                model = song.thumbnailUrl?.resize(200, 200),
-                                contentDescription = null,
-                                modifier =
-                                    Modifier
-                                        .fillMaxSize()
-                                        .clip(RoundedCornerShape(ThumbnailCornerRadius)),
-                            )
-                        }
-                    },
-                    supportingContent = {
-                        Text(
-                            text =
-                                joinByBullet(
-                                    song.artists.joinToString { it.name },
-                                    makeTimeString(song.duration * 1000L),
-                                ),
-                        )
-                    },
-                ) {
-                    Text(text = song.title)
-                }
-            }
-        }
-    }
 
     val configuration = LocalConfiguration.current
     val isPortrait = configuration.orientation == Configuration.ORIENTATION_PORTRAIT

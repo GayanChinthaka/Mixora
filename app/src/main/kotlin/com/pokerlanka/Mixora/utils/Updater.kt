@@ -30,22 +30,9 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withContext
 import okhttp3.OkHttpClient
 import okhttp3.Request
-import org.json.JSONArray
 import org.json.JSONObject
 import timber.log.Timber
-import java.text.SimpleDateFormat
-import java.util.Locale
-import java.util.TimeZone
 import java.util.concurrent.TimeUnit
-
-data class GitCommit(
-    val sha: String,
-    val message: String,
-    val author: String,
-    val date: String,
-    val url: String,
-    val authorAvatarUrl: String? = null,
-)
 
 data class ReleaseInfo(
     val tagName: String,
@@ -307,71 +294,6 @@ object Updater {
             Timber.i("Updater: Update notification posted successfully for ${release.tagName}")
         }.onFailure {
             Timber.w(it, "Updater: Failed to post update notification")
-        }
-    }
-
-    suspend fun getRecentCommits(limit: Int = 15): Result<List<GitCommit>> = withContext(Dispatchers.IO) {
-        var lastException: Exception? = null
-
-        try {
-            val request = Request.Builder()
-                .url("https://api.github.com/repos/$GITHUB_REPO/commits?per_page=$limit")
-                .header("Accept", "application/vnd.github+json")
-                .header("User-Agent", "Mixora-App")
-                .build()
-
-            httpClient.newCall(request).execute().use { response ->
-                if (response.isSuccessful) {
-                    val body = response.body.string()
-                    if (!body.isNullOrBlank()) {
-                        val jsonArray = JSONArray(body)
-                        val commits = mutableListOf<GitCommit>()
-
-                        for (i in 0 until jsonArray.length()) {
-                            val item = jsonArray.getJSONObject(i)
-                            val sha = item.optString("sha").take(7)
-                            val htmlUrl = item.optString("html_url")
-                            val commitObj = item.optJSONObject("commit")
-                            val message = commitObj?.optString("message")?.lines()?.firstOrNull() ?: ""
-                            val authorObj = commitObj?.optJSONObject("author")
-                            val authorName = authorObj?.optString("name") ?: "Unknown"
-                            val date = authorObj?.optString("date") ?: ""
-
-                            val authorUser = item.optJSONObject("author")
-                            val avatarUrl = authorUser?.optString("avatar_url")
-
-                            commits.add(
-                                GitCommit(
-                                    sha = sha,
-                                    message = message,
-                                    author = authorName,
-                                    date = formatDate(date),
-                                    url = htmlUrl,
-                                    authorAvatarUrl = avatarUrl
-                                )
-                            )
-                        }
-                        return@withContext Result.success(commits)
-                    }
-                }
-            }
-        } catch (e: Exception) {
-            lastException = e
-        }
-
-        Result.failure(lastException ?: Exception("Could not fetch commits"))
-    }
-
-    private fun formatDate(rawDate: String): String {
-        return try {
-            val isoFormat = SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss'Z'", Locale.US).apply {
-                timeZone = TimeZone.getTimeZone("UTC")
-            }
-            val date = isoFormat.parse(rawDate) ?: return rawDate
-            val displayFormat = SimpleDateFormat("MMM d, yyyy", Locale.getDefault())
-            displayFormat.format(date)
-        } catch (_: Exception) {
-            rawDate.take(10)
         }
     }
 }

@@ -184,7 +184,6 @@ import com.pokerlanka.mixora.ui.player.BottomSheetPlayer
 import com.pokerlanka.mixora.ui.screens.Screens
 import com.pokerlanka.mixora.ui.screens.navigationBuilder
 import com.pokerlanka.mixora.ui.screens.settings.DarkMode
-import com.pokerlanka.mixora.ui.screens.settings.NavigationTab
 import com.pokerlanka.mixora.ui.theme.ColorSaver
 import com.pokerlanka.mixora.ui.theme.DefaultThemeColor
 import com.pokerlanka.mixora.ui.theme.MixoraTheme
@@ -299,13 +298,11 @@ class MainActivity : ComponentActivity() {
         // Start the playback service explicitly once so it can outlive binding.
         // We start it as a normal background service since MainActivity is in the foreground.
         // Media3 automatically promotes it to foreground with startForeground() when playback starts.
-        if (!MusicService.isRunning) {
-            val serviceIntent = Intent(this, MusicService::class.java)
-            try {
-                startService(serviceIntent)
-            } catch (e: Exception) {
-                Timber.w(e, "Failed to start playback service")
-            }
+        // Also when it already runs: something that only bound it, such as a car, may let it go again.
+        try {
+            startService(Intent(this, MusicService::class.java))
+        } catch (e: Exception) {
+            Timber.w(e, "Failed to start playback service")
         }
 
         // Bind to service - if already bound, this is a no-op but ensures we stay connected
@@ -347,6 +344,7 @@ class MainActivity : ComponentActivity() {
         if (::navController.isInitialized) {
             handleWidgetTargetIntent(intent, navController)
             handleUpdatesIntent(intent, navController)
+            handleShortcutIntent(intent, navController)
             handleDeepLinkIntent(intent, navController)
         } else {
             pendingIntent = intent
@@ -562,15 +560,6 @@ class MainActivity : ComponentActivity() {
                             },
                         )
                     }
-                val tabOpenedFromShortcut =
-                    remember {
-                        when (intent?.action) {
-                            ACTION_SEARCH -> NavigationTab.LIBRARY
-                            ACTION_LIBRARY -> NavigationTab.SEARCH
-                            else -> null
-                        }
-                    }
-
                 val topLevelScreens =
                     remember {
                         listOf(
@@ -791,12 +780,14 @@ class MainActivity : ComponentActivity() {
                         handleWidgetTargetIntent(pendingIntent!!, navController)
                         handleRecognitionIntent(pendingIntent!!, navController)
                         handleUpdatesIntent(pendingIntent!!, navController)
+                        handleShortcutIntent(pendingIntent!!, navController)
                         handleDeepLinkIntent(pendingIntent!!, navController)
                         pendingIntent = null
                     } else {
                         handleWidgetTargetIntent(intent, navController)
                         handleRecognitionIntent(intent, navController)
                         handleUpdatesIntent(intent, navController)
+                        handleShortcutIntent(intent, navController)
                         handleDeepLinkIntent(intent, navController)
                     }
                 }
@@ -807,6 +798,7 @@ class MainActivity : ComponentActivity() {
                             handleWidgetTargetIntent(intent, navController)
                             handleRecognitionIntent(intent, navController)
                             handleUpdatesIntent(intent, navController)
+                            handleShortcutIntent(intent, navController)
                             handleDeepLinkIntent(intent, navController)
                         }
 
@@ -1156,12 +1148,7 @@ class MainActivity : ComponentActivity() {
                                 // NavHost with animations (Material 3 Expressive style)
                                 NavHost(
                                     navController = navController,
-                                    startDestination =
-                                        when (tabOpenedFromShortcut) {
-                                            NavigationTab.HOME -> Screens.Home
-                                            NavigationTab.LIBRARY -> Screens.Library
-                                            else -> Screens.Home
-                                        }.route,
+                                    startDestination = Screens.Home.route,
                                     enterTransition = navTransitions.enter,
                                     exitTransition = navTransitions.exit,
                                     popEnterTransition = navTransitions.popEnter,
@@ -1244,6 +1231,25 @@ class MainActivity : ComponentActivity() {
         intent.action = null
         navController.navigate("settings/updates") {
             launchSingleTop = true
+        }
+    }
+
+    /** Opens the tab picked by holding the app icon, the way a tap on that tab does. */
+    private fun handleShortcutIntent(
+        intent: Intent,
+        navController: NavHostController,
+    ) {
+        val screen =
+            when (intent.action) {
+                ACTION_SEARCH -> Screens.Search
+                ACTION_LIBRARY -> Screens.Library
+                else -> return
+            }
+        intent.action = null
+        navController.navigate(screen.route) {
+            popUpTo(navController.graph.startDestinationId) { saveState = true }
+            launchSingleTop = true
+            restoreState = true
         }
     }
 

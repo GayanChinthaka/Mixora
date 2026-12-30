@@ -14,32 +14,4 @@ data class Entry(
     val source: String,         // Source: "oratory1990", "crinacle", "HypetheSonics", etc.
     val formDirectory: String   // Actual directory name in filesystem (e.g., "over-ear", "711 in-ear", "Bruel & Kjaer 5128 over-ear")
 ) {
-    /**
-     * Returns a display string for this entry
-     * Format: "{label} by {source} on {rig}"
-     */
-    fun getDisplayString(): String {
-        val parts = mutableListOf(label)
-
-        if (source != "unknown") {
-            parts.add("by $source")
-        }
-
-        if (rig != "unknown") {
-            parts.add("on $rig")
-        }
-
-        return parts.joinToString(" ")
-    }
-
-    /**
-     * Checks if this entry matches a search query
-     */
-    fun matchesQuery(query: String): Boolean {
-        val lowerQuery = query.lowercase()
-        return label.lowercase().contains(lowerQuery) ||
-               source.lowercase().contains(lowerQuery) ||
-               rig.lowercase().contains(lowerQuery) ||
-               form.lowercase().contains(lowerQuery)
-    }
 }

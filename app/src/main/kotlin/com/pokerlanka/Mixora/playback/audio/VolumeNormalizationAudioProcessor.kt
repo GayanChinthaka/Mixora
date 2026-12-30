@@ -189,11 +189,4 @@ class VolumeNormalizationAudioProcessor : AudioProcessor {
         }
         return outputBuffer
     }
-
-    private fun read24Bit(buffer: ByteBuffer): Int {
-        val b0 = buffer.get().toInt() and 0xFF
-        val b1 = buffer.get().toInt() and 0xFF
-        val b2 = buffer.get().toInt()
-        return (b2 shl 16) or (b1 shl 8) or b0
-    }
 }

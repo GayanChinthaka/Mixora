@@ -55,8 +55,6 @@ import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.firstOrNull
@@ -139,7 +137,6 @@ class SyncUtils @Inject constructor(
     private val queuedOperationKeys = ConcurrentHashMap.newKeySet<String>()
 
     private val _syncState = MutableStateFlow(SyncState())
-    val syncState: StateFlow<SyncState> = _syncState.asStateFlow()
 
     @Volatile private var cachedLastSyncEpoch: Long = 0L
     private val lastCategorySyncAtMs = ConcurrentHashMap<String, Long>()
@@ -419,10 +416,6 @@ class SyncUtils @Inject constructor(
 
     // Public API methods - Queue operations
 
-    fun performFullSync() {
-        enqueue(SyncOperation.FullSync)
-    }
-
     suspend fun performFullSyncSuspend() {
         if (!isLoggedIn()) {
             Timber.w("Skipping full sync - user not logged in")
@@ -466,31 +459,6 @@ class SyncUtils @Inject constructor(
     fun trySyncLikedAlbums() = trySyncCategory("likedAlbums", SyncOperation.LikedAlbums)
     fun trySyncArtistsSubscriptions() = trySyncCategory("artistsSubscriptions", SyncOperation.ArtistsSubscriptions)
     fun trySyncSavedPlaylists() = trySyncCategory("savedPlaylists", SyncOperation.SavedPlaylists)
-
-    fun resetSyncCooldowns() {
-        lastCategorySyncAtMs.clear()
-        cachedLastSyncEpoch = 0L
-        syncScope.launch {
-            context.safeDataStoreEdit { settings ->
-                settings.remove(LastFullSyncKey)
-            }
-        }
-    }
-
-    fun runAllSyncs() {
-        performFullSync()
-    }
-
-    fun flushPendingSync() {
-        enqueue(SyncOperation.FlushPending)
-    }
-
-    suspend fun flushPendingSyncSuspend() {
-        if (!isLoggedIn()) return
-        syncExecutionMutex.withLock {
-            prepareBeforeSync()
-        }
-    }
 
     fun likeSong(s: SongEntity) {
         if (s.isLocal) return
@@ -608,25 +576,12 @@ class SyncUtils @Inject constructor(
         enqueue(SyncOperation.AutoSyncPlaylists)
     }
 
-    fun syncAllAlbums() {
-        enqueue(SyncOperation.LikedAlbums)
-        enqueue(SyncOperation.UploadedAlbums)
-    }
-
-    fun syncAllArtists() {
-        enqueue(SyncOperation.ArtistsSubscriptions)
-    }
-
     fun syncPodcastSubscriptions() {
         enqueue(SyncOperation.PodcastSubscriptions)
     }
 
     fun syncEpisodesForLater() {
         enqueue(SyncOperation.EpisodesForLater)
-    }
-
-    fun cleanupDuplicatePlaylists() {
-        enqueue(SyncOperation.CleanupDuplicates)
     }
 
     fun clearAllSyncedContent() {
@@ -640,145 +595,9 @@ class SyncUtils @Inject constructor(
     // Suspend versions for direct calls
 
     suspend fun syncLikedSongsSuspend() = syncExecutionMutex.withLock { executeSyncLikedSongs() }
-    suspend fun syncLibrarySongsSuspend() = syncExecutionMutex.withLock { executeSyncLibrarySongs() }
     suspend fun syncUploadedSongsSuspend() = syncExecutionMutex.withLock { executeSyncUploadedSongs() }
-    suspend fun syncLikedAlbumsSuspend() = syncExecutionMutex.withLock { executeSyncLikedAlbums() }
-    suspend fun syncUploadedAlbumsSuspend() = syncExecutionMutex.withLock { executeSyncUploadedAlbums() }
-    suspend fun syncArtistsSubscriptionsSuspend() = syncExecutionMutex.withLock { executeSyncArtistsSubscriptions() }
     suspend fun syncPodcastSubscriptionsSuspend() = syncExecutionMutex.withLock { executeSyncPodcastSubscriptions() }
     suspend fun syncEpisodesForLaterSuspend() = syncExecutionMutex.withLock { executeSyncEpisodesForLater() }
-    suspend fun syncSavedPlaylistsSuspend() = syncExecutionMutex.withLock { executeSyncSavedPlaylists() }
-    suspend fun syncAutoSyncPlaylistsSuspend() = syncExecutionMutex.withLock { executeSyncAutoSyncPlaylists() }
-    suspend fun cleanupDuplicatePlaylistsSuspend() = syncExecutionMutex.withLock { executeCleanupDuplicatePlaylists() }
-    suspend fun clearAllSyncedContentSuspend() = syncExecutionMutex.withLock { executeClearAllSyncedContent() }
-
-    suspend fun clearAllLibraryData() = withContext(Dispatchers.IO) {
-        Timber.d("[LOGOUT_CLEAR] Starting complete library data cleanup")
-        try {
-            updateState {
-                copy(
-                    overallStatus = SyncStatus.Syncing,
-                    currentOperation = "Clearing all library data"
-                )
-            }
-
-            // Clear podcast data first (subscribed podcasts + saved episodes)
-            Timber.d("[LOGOUT_CLEAR] Clearing podcast data")
-            executeClearPodcastData()
-
-            // Clear history
-            Timber.d("[LOGOUT_CLEAR] Clearing listen history and search history")
-            database.clearListenHistory()
-            database.clearSearchHistory()
-
-            // Clear all tables using Room's transaction layer to ensure proper
-            // InvalidationTracker notifications and avoid direct SQLite access
-            // that could bypass Room's connection management.
-            database.withTransaction {
-                // Get all user tables from the database (auto-detect)
-                val allTables = getAllUserTables()
-                Timber.d("[LOGOUT_CLEAR] Found ${allTables.size} tables: $allTables")
-
-                // Tables to skip (system tables and tables we handle specially)
-                val skipTables = setOf(
-                    "android_metadata",
-                    "room_master_table",
-                    "sqlite_sequence",
-                    "search_history",  // Already cleared above
-                    "listen_history"   // Already cleared above
-                )
-
-                // Tables with foreign key references - delete these first (mapping tables)
-                val mappingTables = listOf(
-                    "playlist_song_map",
-                    "song_album_map",
-                    "song_artist_map",
-                    "album_artist_map",
-                    "related_song_map"
-                )
-
-                // Delete mapping tables first
-                Timber.d("[LOGOUT_CLEAR] Deleting mapping tables")
-                for (table in mappingTables) {
-                    if (table in allTables) {
-                        safeDeleteTable(table)
-                    }
-                }
-
-                // Delete all other tables except song (handled specially to keep downloads)
-                Timber.d("[LOGOUT_CLEAR] Deleting remaining tables")
-                for (table in allTables) {
-                    if (table in skipTables || table in mappingTables || table == "song") {
-                        continue
-                    }
-                    safeDeleteTable(table)
-                }
-
-                // Finally, delete songs but keep downloaded ones
-                if ("song" in allTables) {
-                    Timber.d("[LOGOUT_CLEAR] Deleting songs (keeping downloaded)")
-                    safeRawQuery("DELETE FROM song WHERE dateDownload IS NULL")
-                }
-            }
-
-            updateState {
-                copy(
-                    overallStatus = SyncStatus.Idle,
-                    currentOperation = ""
-                )
-            }
-
-            Timber.d("[LOGOUT_CLEAR] All library data cleared successfully")
-        } catch (e: Exception) {
-            Timber.e(e, "[LOGOUT_CLEAR] Error clearing library data")
-            throw e
-        }
-    }
-
-    private fun getAllUserTables(): List<String> {
-        val tables = mutableListOf<String>()
-        try {
-            database.openHelper.writableDatabase.query(
-                "SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%'"
-            ).use { cursor ->
-                while (cursor.moveToNext()) {
-                    tables.add(cursor.getString(0))
-                }
-            }
-        } catch (e: Exception) {
-            Timber.e(e, "[LOGOUT_CLEAR] Error getting table list")
-        }
-        return tables
-    }
-
-    private fun safeDeleteTable(tableName: String) {
-        try {
-            database.raw(androidx.sqlite.db.SimpleSQLiteQuery("DELETE FROM $tableName"))
-            Timber.d("[LOGOUT_CLEAR] Cleared table: $tableName")
-        } catch (e: Exception) {
-            Timber.w("[LOGOUT_CLEAR] Table $tableName error: ${e.message}")
-        }
-    }
-
-    private fun safeRawQuery(query: String) {
-        try {
-            database.raw(androidx.sqlite.db.SimpleSQLiteQuery(query))
-            Timber.d("[LOGOUT_CLEAR] Executed: $query")
-        } catch (e: Exception) {
-            Timber.w("[LOGOUT_CLEAR] Query failed: $query - ${e.message}")
-        }
-    }
-
-    suspend fun syncAllAlbumsSuspend() {
-        syncExecutionMutex.withLock {
-            executeSyncLikedAlbums()
-            executeSyncUploadedAlbums()
-        }
-    }
-
-    suspend fun syncAllArtistsSuspend() {
-        syncExecutionMutex.withLock { executeSyncArtistsSubscriptions() }
-    }
 
     // Private execution methods
 
@@ -1282,7 +1101,7 @@ class SyncUtils @Inject constructor(
         updateState { copy(likedSongs = SyncStatus.Syncing, currentOperation = "Syncing liked songs") }
 
         withRetry {
-            YouTube.playlist("LM").completed().getOrThrow()
+            YouTube.playlist("LM").completed(wholeOnly = true).getOrThrow()
         }.onSuccess { page ->
             try {
                 val remoteSongs = page.songs
@@ -1353,7 +1172,7 @@ class SyncUtils @Inject constructor(
         updateState { copy(librarySongs = SyncStatus.Syncing, currentOperation = "Syncing library songs") }
 
         withRetry {
-            YouTube.library("FEmusic_liked_videos").completed().getOrThrow()
+            YouTube.library("FEmusic_liked_videos").completed(wholeOnly = true).getOrThrow()
         }.onSuccess { page ->
             try {
                 val remoteSongs = page.items.filterIsInstance<SongItem>().reversed()
@@ -1416,7 +1235,7 @@ class SyncUtils @Inject constructor(
 
         withRetry {
             // Uploaded songs are in Tab 1 ("Uploads"), not Tab 0 ("Library")
-            YouTube.library("FEmusic_library_privately_owned_tracks", tabIndex = 1).completed().getOrThrow()
+            YouTube.library("FEmusic_library_privately_owned_tracks", tabIndex = 1).completed(wholeOnly = true).getOrThrow()
         }.onSuccess { page ->
             try {
                 val remoteSongs = page.items.filterIsInstance<SongItem>().reversed()
@@ -1478,7 +1297,7 @@ class SyncUtils @Inject constructor(
         updateState { copy(likedAlbums = SyncStatus.Syncing, currentOperation = "Syncing liked albums") }
 
         withRetry {
-            YouTube.library("FEmusic_liked_albums").completed().getOrThrow()
+            YouTube.library("FEmusic_liked_albums").completed(wholeOnly = true).getOrThrow()
         }.onSuccess { page ->
             try {
                 val remoteAlbums = page.items.filterIsInstance<AlbumItem>().reversed()
@@ -1543,7 +1362,7 @@ class SyncUtils @Inject constructor(
         updateState { copy(uploadedAlbums = SyncStatus.Syncing, currentOperation = "Syncing uploaded albums") }
 
         withRetry {
-            YouTube.library("FEmusic_library_privately_owned_releases").completed().getOrThrow()
+            YouTube.library("FEmusic_library_privately_owned_releases").completed(wholeOnly = true).getOrThrow()
         }.onSuccess { page ->
             try {
                 val remoteAlbums = page.items.filterIsInstance<AlbumItem>().reversed()
@@ -1602,7 +1421,7 @@ class SyncUtils @Inject constructor(
         updateState { copy(artists = SyncStatus.Syncing, currentOperation = "Syncing artist subscriptions") }
 
         withRetry {
-            YouTube.library("FEmusic_library_corpus_artists").completed().getOrThrow()
+            YouTube.library("FEmusic_library_corpus_artists").completed(wholeOnly = true).getOrThrow()
         }.onSuccess { page ->
             try {
                 val remoteArtists = page.items.filterIsInstance<ArtistItem>()
@@ -1984,7 +1803,7 @@ class SyncUtils @Inject constructor(
         updateState { copy(playlists = SyncStatus.Syncing, currentOperation = "Syncing saved playlists") }
 
         withRetry {
-            YouTube.library("FEmusic_liked_playlists").completed().getOrThrow()
+            YouTube.library("FEmusic_liked_playlists").completed(wholeOnly = true).getOrThrow()
         }.onSuccess { page ->
             try {
                 val remotePlaylists = page.items.filterIsInstance<PlaylistItem>()
@@ -2099,7 +1918,7 @@ class SyncUtils @Inject constructor(
         Timber.d("syncPlaylist: Starting sync for browseId=$browseId, playlistId=$playlistId")
 
         withRetry {
-            YouTube.playlist(browseId).completed().getOrThrow()
+            YouTube.playlist(browseId).completed(wholeOnly = true).getOrThrow()
         }.onSuccess { page ->
             try {
                 val songs = page.songs.map(SongItem::toMediaMetadata)
@@ -2310,23 +2129,30 @@ class SyncUtils @Inject constructor(
         }
     }
 
-    suspend fun addToPlaylist(
+    /** Adds the songs to the playlist on YouTube, and goes on after the menu that asked for it closes. */
+    fun scheduleAddToPlaylist(
         browseId: String,
         playlistId: String,
-        songId: String,
-    ): Boolean {
-        if (!isAutoSyncEnabled()) return false
+        songIds: List<String>,
+    ) {
         markPlaylistModifying(playlistId)
-        return try {
-            runQueuedPlaylistEdit {
-                YouTube.addToPlaylist(browseId, songId).getOrThrow()
+        syncScope.launch {
+            try {
+                if (!isAutoSyncEnabled()) return@launch
+                songIds.forEach { songId ->
+                    try {
+                        runQueuedPlaylistEdit {
+                            YouTube.addToPlaylist(browseId, songId).getOrThrow()
+                        }
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (e: Exception) {
+                        Timber.e(e, "Failed to add song $songId to playlist $browseId")
+                    }
+                }
+            } finally {
+                unmarkPlaylistModifying(playlistId)
             }
-            true
-        } catch (e: Exception) {
-            Timber.e(e, "Failed to add song $songId to playlist $browseId")
-            false
-        } finally {
-            unmarkPlaylistModifying(playlistId)
         }
     }
 
@@ -2368,12 +2194,6 @@ class SyncUtils @Inject constructor(
             } finally {
                 unmarkPlaylistModifying(playlistId)
             }
-        }
-    }
-
-    fun cancelAllSyncs() {
-        syncScope.launch {
-            cancelAllSyncsSuspend()
         }
     }
 

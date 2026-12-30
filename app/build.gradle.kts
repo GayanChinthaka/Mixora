@@ -243,7 +243,6 @@ dependencies {
     implementation(libs.media3.okhttp)
 
     // Google Cast. Phones without Google Play services still run the app, without the Cast button.
-    implementation(libs.media3.cast)
     implementation(libs.mediarouter)
     implementation(libs.cast.framework)
 

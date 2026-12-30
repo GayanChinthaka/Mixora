@@ -81,6 +81,19 @@ class PageHelperTest {
     }
 
     @Test
+    fun `comma between artists is not parsed as an artist`() {
+        fun linked(name: String, id: String) =
+            Run(name, NavigationEndpoint(browseEndpoint = BrowseEndpoint(browseId = id)))
+
+        assertEquals(
+            listOf(Artist("Saja Boys", "UC1"), Artist("Andrew Choi", "UC2"), Artist("Neckwav", null)),
+            PageHelper.extractArtists(
+                listOf(linked("Saja Boys", "UC1"), Run(", ", null), linked("Andrew Choi", "UC2"), Run(", ", null), Run("Neckwav", null)),
+            ),
+        )
+    }
+
+    @Test
     fun `typed artist endpoint does not require a channel id`() {
         val endpoint = BrowseEndpoint(
             browseId = "MPLA123",

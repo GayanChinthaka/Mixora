@@ -32,9 +32,6 @@ object LyricsProviderRegistry {
         }
     }
 
-    fun getProviderName(provider: LyricsProvider): String? =
-        providerMap.entries.find { it.value == provider }?.key
-
     fun deserializeProviderOrder(orderString: String): List<String> {
         val defaults = getDefaultProviderOrder()
         if (orderString.isBlank()) {

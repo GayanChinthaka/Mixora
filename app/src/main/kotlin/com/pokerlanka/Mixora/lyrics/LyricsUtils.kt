@@ -200,10 +200,6 @@ object LyricsUtils {
         return candidates.distinct()
     }
 
-    fun cleanTitleForSearch(title: String, artist: String? = null): String {
-        return cleanTitleAndArtist(title, artist).first
-    }
-
     fun filterLyricsCreditLines(lyrics: String): String {
         return lyrics.lines().filter { line ->
             // Strip leading bracketed/braced content, version tags, and timestamps
@@ -235,9 +231,6 @@ object LyricsUtils {
             !isCredit
         }.joinToString("\n")
     }
-
-    private val HEX_ENTITY_REGEX = "&#x([0-9a-fA-F]+);".toRegex()
-    private val DEC_ENTITY_REGEX = "&#(\\d+);".toRegex()
 
     private fun decodeHtmlEntities(text: String): String {
         if (!text.contains('&')) return text
@@ -657,19 +650,6 @@ object LyricsUtils {
             }.toList()
     }
 
-    fun findCurrentLineIndex(
-        lines: List<LyricsEntry>,
-        position: Long,
-    ): Int {
-        val threshold = 100L
-        for (index in lines.indices) {
-            if (lines[index].time >= position + threshold) {
-                return index - 1
-            }
-        }
-        return lines.lastIndex
-    }
-
     /**
      * Returns the set of line indices that are currently active (being sung).
      * A line is active if playback position >= line.time AND position < line end time.
@@ -722,22 +702,4 @@ object LyricsUtils {
         KYRGYZ,
         MACEDONIAN
     } */
-
-    fun isWordSynced(lyrics: String): Boolean {
-        return (lyrics.contains("<") && lyrics.contains(">") && (lyrics.contains("|") || lyrics.contains(":"))) ||
-                lyrics.contains(RICH_SYNC_WORD_REGEX)
-    }
-
-    fun isLineSynced(lyrics: String): Boolean {
-        return lyrics.contains(TIME_REGEX) ||
-                lyrics.contains(PAXSENIX_AGENT_LINE_REGEX) ||
-                lyrics.contains(PAXSENIX_BG_LINE_REGEX)
-    }
-
-    fun getLyricsQuality(lyrics: String): Int {
-        if (lyrics.isBlank() || lyrics == "Lyrics not found") return 0
-        if (isWordSynced(lyrics)) return 3
-        if (isLineSynced(lyrics)) return 2
-        return 1
-    }
 }

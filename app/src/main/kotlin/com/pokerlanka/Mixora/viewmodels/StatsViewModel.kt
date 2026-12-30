@@ -49,7 +49,6 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flatMapLatest
-import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
@@ -106,11 +105,6 @@ constructor(
     private val refreshRequest = MutableStateFlow(0L)
 
     val yearPickerOpen: StateFlow<Boolean> = isYearPickerOpen
-
-    private val showMostStatsPlaylists =
-        context.dataStore.data
-            .map { it[ShowMostStatsPlaylistsKey] ?: true }
-            .distinctUntilChanged()
 
     fun onOptionSelected(option: OptionStats) {
         if (selectedOption.value == option) return
@@ -381,37 +375,6 @@ constructor(
             }
         }
     }
-
-    val weeklyMostPlaylist =
-        showMostStatsPlaylists.flatMapLatest { isEnabled ->
-            if (isEnabled) {
-                database.playlist(PlaylistEntity.WEEKLY_MOST_PLAYLIST_ID)
-            } else {
-                flowOf(null)
-            }
-        }
-            .stateIn(viewModelScope, SharingStarted.Lazily, null)
-
-    val monthlyMostPlaylist =
-        showMostStatsPlaylists.flatMapLatest { isEnabled ->
-            if (isEnabled) {
-                database.playlist(PlaylistEntity.MONTHLY_MOST_PLAYLIST_ID)
-            } else {
-                flowOf(null)
-            }
-        }
-            .stateIn(viewModelScope, SharingStarted.Lazily, null)
-
-    val recapPlaylists =
-        database
-            .playlistsByNameAsc()
-            .map { playlists ->
-                playlists.filter { playlist ->
-                    playlist.playlist.browseId != null &&
-                        playlist.playlist.name.contains("recap", ignoreCase = true)
-                }
-            }.distinctUntilChanged()
-            .stateIn(viewModelScope, SharingStarted.Lazily, emptyList())
 
     fun syncMostPlaylistsIfNeeded(force: Boolean = false) {
         viewModelScope.launch(Dispatchers.IO) {
