@@ -112,7 +112,7 @@ import com.pokerlanka.mixora.LocalPlayerAwareWindowInsets
 import com.pokerlanka.mixora.LocalPlayerConnection
 import com.pokerlanka.mixora.LocalSyncUtils
 import com.pokerlanka.mixora.R
-import com.pokerlanka.mixora.constants.AutoRadioQueueKey
+import com.pokerlanka.mixora.constants.EndlessMusicKey
 import com.pokerlanka.mixora.constants.IncognitoModeKey
 import com.pokerlanka.mixora.constants.InnerTubeCookieKey
 import com.pokerlanka.mixora.constants.ListItemHeight
@@ -675,7 +675,7 @@ fun HomeScreen(
     val innerTubeCookie by rememberPreference(InnerTubeCookieKey, "")
     val (isIncognito, onIncognitoChange) = rememberPreference(IncognitoModeKey, defaultValue = false)
     val (randomizeHomeOrder) = rememberPreference(RandomizeHomeOrderKey, true)
-    val autoRadioQueue by rememberPreference(AutoRadioQueueKey, defaultValue = true)
+    val endlessMusic by rememberPreference(EndlessMusicKey, defaultValue = true)
 
     LaunchedEffect(Unit) { viewModel.loadHomeData() }
 
@@ -793,7 +793,7 @@ fun HomeScreen(
                                             playerConnection.togglePlayPause()
                                         } else {
                                             playerConnection.playQueue(
-                                                if (autoRadioQueue) {
+                                                if (endlessMusic) {
                                                     YouTubeQueue.radio(it.toMediaMetadata())
                                                 } else {
                                                     ListQueue(
@@ -891,7 +891,7 @@ fun HomeScreen(
                             when (item) {
                                 is SongItem -> {
                                         playerConnection.playQueue(
-                                            if (autoRadioQueue) {
+                                            if (endlessMusic) {
                                                 YouTubeQueue(
                                                     item.endpoint ?: WatchEndpoint(
                                                         videoId = item.id,
@@ -1517,7 +1517,7 @@ fun HomeScreen(
                                                                                             when (randomItem) {
                                                                                                 is SongItem -> {
                                                                                                     playerConnection.playQueue(
-                                                                                                        if (autoRadioQueue) {
+                                                                                                        if (endlessMusic) {
                                                                                                             YouTubeQueue(
                                                                                                                 randomItem.endpoint
                                                                                                                     ?: WatchEndpoint(
@@ -1606,7 +1606,7 @@ fun HomeScreen(
                                                                                         when (item) {
                                                                                             is SongItem -> {
                                                                                                     playerConnection.playQueue(
-                                                                                                        if (autoRadioQueue) {
+                                                                                                        if (endlessMusic) {
                                                                                                             YouTubeQueue(
                                                                                                                 item.endpoint
                                                                                                                     ?: WatchEndpoint(
@@ -1841,7 +1841,7 @@ fun HomeScreen(
                                                                         playerConnection.togglePlayPause()
                                                                     } else {
                                                                         playerConnection.playQueue(
-                                                                            if (autoRadioQueue) {
+                                                                            if (endlessMusic) {
                                                                                 YouTubeQueue.radio(
                                                                                     song.toMediaMetadata(),
                                                                                 )
@@ -1956,7 +1956,7 @@ fun HomeScreen(
                                                         val mediaMetadata = song?.toMediaMetadata()
                                                         if (mediaMetadata != null) {
                                                             playerConnection.playQueue(
-                                                                if (autoRadioQueue) {
+                                                                if (endlessMusic) {
                                                                     YouTubeQueue(
                                                                         song.endpoint ?: WatchEndpoint(videoId = song.id),
                                                                         mediaMetadata,
@@ -2156,7 +2156,7 @@ fun HomeScreen(
                                                                         playerConnection.togglePlayPause()
                                                                     } else {
                                                                         playerConnection.playQueue(
-                                                                            if (autoRadioQueue) {
+                                                                            if (endlessMusic) {
                                                                                 YouTubeQueue.radio(
                                                                                     song.toMediaMetadata(),
                                                                                 )
@@ -2388,7 +2388,7 @@ fun HomeScreen(
                                                             .combinedClickable(
                                                                 onClick = {
                                                                         playerConnection.playQueue(
-                                                                            if (autoRadioQueue) {
+                                                                            if (endlessMusic) {
                                                                                 YouTubeQueue(
                                                                                     song.endpoint ?: WatchEndpoint(videoId = song.id),
                                                                                     song.toMediaMetadata(),

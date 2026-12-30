@@ -46,8 +46,6 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableFloatStateOf
-import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -66,9 +64,7 @@ import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import com.pokerlanka.innertube.pages.HomePage
 import com.pokerlanka.mixora.R
-import com.pokerlanka.mixora.constants.DisableAnimationsKey
 import com.pokerlanka.mixora.constants.ThumbnailCornerRadius
-import com.pokerlanka.mixora.utils.rememberPreference
 
 private const val CHIP_COLOUR_MS = 180
 private const val SKELETON_PULSE_MS = 850
@@ -206,22 +202,17 @@ private fun Modifier.fadeAtEnd(width: Dp): Modifier =
 /** Breathing shapes in the places the shelves of a genre will take, so nothing jumps when they come. */
 @Composable
 fun GenreSkeleton(modifier: Modifier = Modifier) {
-    val disableAnimations by rememberPreference(DisableAnimationsKey, defaultValue = false)
     val pulse =
-        if (disableAnimations) {
-            remember { mutableFloatStateOf(0.7f) }
-        } else {
-            rememberInfiniteTransition(label = "genreSkeleton").animateFloat(
-                initialValue = 0.45f,
-                targetValue = 0.9f,
-                animationSpec =
-                    infiniteRepeatable(
-                        animation = tween(SKELETON_PULSE_MS, easing = FastOutSlowInEasing),
-                        repeatMode = RepeatMode.Reverse,
-                    ),
-                label = "genreSkeletonPulse",
-            )
-        }
+        rememberInfiniteTransition(label = "genreSkeleton").animateFloat(
+            initialValue = 0.45f,
+            targetValue = 0.9f,
+            animationSpec =
+                infiniteRepeatable(
+                    animation = tween(SKELETON_PULSE_MS, easing = FastOutSlowInEasing),
+                    repeatMode = RepeatMode.Reverse,
+                ),
+            label = "genreSkeletonPulse",
+        )
     val tone = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.13f)
     val tile = currentGridThumbnailHeight()
 

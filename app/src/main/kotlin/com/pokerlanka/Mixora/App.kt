@@ -14,6 +14,7 @@ import android.content.ComponentCallbacks2
 import android.content.Context
 import android.content.pm.PackageManager
 import android.os.Build
+import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import coil3.ImageLoader
 import coil3.PlatformContext
@@ -62,6 +63,12 @@ import javax.inject.Inject
 /** Where the removed account switcher kept copies of signed-in cookies. Read only to delete them. */
 private val LegacySavedAccountsKey = stringPreferencesKey("savedAccounts")
 
+/** Settings that were merged into another one. Read only to carry the old choice over. */
+private val LegacyPauseSearchHistoryKey = booleanPreferencesKey("pauseSearchHistory")
+private val LegacyEnableSongCacheKey = booleanPreferencesKey("enableSongCache")
+
+private const val IMAGE_CACHE_BYTES = 512 * 1024 * 1024L
+
 @HiltAndroidApp
 class App :
     Application(),
@@ -92,11 +99,6 @@ class App :
 
         // Initialize cipher deobfuscator for WEB_REMIX streaming
         CipherDeobfuscator.initialize(this)
-
-        // Pre-read Coil cache size on background to avoid runBlocking in newImageLoader
-        applicationScope.launch(Dispatchers.IO) {
-            cachedCoilCacheSize = dataStore.data.map { it[MaxImageCacheSizeKey] ?: 512 }.first()
-        }
 
         // تهيئة إعدادات التطبيق عند الإقلاع
         applicationScope.launch {
@@ -171,6 +173,11 @@ class App :
         safeDataStoreEdit {
             it[IncognitoModeKey] = false
             it.remove(LegacySavedAccountsKey)
+            // A restored backup can bring these back, so this runs on every start.
+            if (it[LegacyPauseSearchHistoryKey] == true) it[PauseHistoryKey] = true
+            if (it[LegacyEnableSongCacheKey] == false) it[MaxSongCacheSizeKey] = 0
+            it -= LegacyPauseSearchHistoryKey
+            it -= LegacyEnableSongCacheKey
         }
 
         val channel =
@@ -278,9 +285,6 @@ class App :
         }
     }
 
-    @Volatile
-    private var cachedCoilCacheSize: Int? = null
-
     /**
      * Set by [newImageLoader]. Read by [onTrimMemory] so a trim callback can release the image
      * cache without *constructing* the loader (which would hit `runBlocking` on the main thread
@@ -310,9 +314,6 @@ class App :
     }
 
     override fun newImageLoader(context: PlatformContext): ImageLoader {
-        val cacheSize = cachedCoilCacheSize ?: runBlocking {
-            dataStore.data.map { it[MaxImageCacheSizeKey] ?: 512 }.first()
-        }
         val isIncognito = runBlocking {
             dataStore.data.map { it[IncognitoModeKey] ?: false }.first()
         }
@@ -333,14 +334,14 @@ class App :
                         .maxSizePercent(context, 0.25)
                         .build()
                 }
-                if (cacheSize == 0 || isIncognito) {
+                if (isIncognito) {
                     diskCachePolicy(CachePolicy.DISABLED)
                 } else {
                     diskCache(
                         DiskCache
                             .Builder()
                             .directory(cacheDir.resolve("coil"))
-                            .maxSizeBytes(cacheSize * 1024 * 1024L)
+                            .maxSizeBytes(IMAGE_CACHE_BYTES)
                             .build(),
                     )
                     // Allow reading from disk cache as fallback when network is unavailable

@@ -138,21 +138,19 @@ import coil3.request.ImageRequest
 import coil3.request.allowHardware
 import coil3.request.crossfade
 import coil3.toBitmap
-import com.dpi.DensityScaler
 import com.pokerlanka.innertube.YouTube
 import com.pokerlanka.innertube.models.SongItem
 import com.pokerlanka.innertube.models.WatchEndpoint
 import com.pokerlanka.mixora.constants.AppBarHeight
 import com.pokerlanka.mixora.constants.CustomThemeColorKey
 import com.pokerlanka.mixora.constants.DarkModeKey
-import com.pokerlanka.mixora.constants.DisableAnimationsKey
 import com.pokerlanka.mixora.constants.DynamicThemeKey
 import com.pokerlanka.mixora.constants.MiniPlayerBottomSpacing
 import com.pokerlanka.mixora.constants.MiniPlayerHeight
 import com.pokerlanka.mixora.constants.IncognitoModeKey
 import com.pokerlanka.mixora.constants.NavigationBarAnimationSpec
 import com.pokerlanka.mixora.constants.NavigationBarHeight
-import com.pokerlanka.mixora.constants.PauseSearchHistoryKey
+import com.pokerlanka.mixora.constants.PauseHistoryKey
 import com.pokerlanka.mixora.constants.PureBlackKey
 import com.pokerlanka.mixora.constants.SYSTEM_DEFAULT
 import com.pokerlanka.mixora.constants.SelectedThemeColorKey
@@ -344,16 +342,6 @@ class MainActivity : ComponentActivity() {
         }
     }
 
-    override fun onConfigurationChanged(newConfig: Configuration) {
-        super.onConfigurationChanged(newConfig)
-        // This activity declares configChanges for orientation and resize, so it is not recreated
-        // on rotation and DensityScaler's activity-lifecycle hooks never run. The framework still
-        // rebuilds the activity's Configuration from the display, wiping the densityDpi override,
-        // so restore it here - otherwise a rotation would silently drop a user who picked a
-        // compact UI scale back to native density until the app is backgrounded and resumed.
-        DensityScaler.reapplyDensityScaling(this)
-    }
-
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         if (::navController.isInitialized) {
@@ -443,7 +431,6 @@ class MainActivity : ComponentActivity() {
         val selectedThemeColor = Color(selectedThemeColorInt)
 
         val (customThemeColor) = rememberPreference(CustomThemeColorKey, defaultValue = ThemePalettes.Default.id)
-        val disableAnimations by rememberPreference(DisableAnimationsKey, defaultValue = false)
 
         val currentSeedPalette = remember(customThemeColor, enableDynamicTheme) {
             if (!enableDynamicTheme) {
@@ -527,7 +514,6 @@ class MainActivity : ComponentActivity() {
             pureBlack = pureBlack,
             themeColor = themeColor,
             seedPalette = currentSeedPalette,
-            disableAnimations = disableAnimations,
         ) {
             val currentDensity = LocalDensity.current
             val windowInfo = LocalWindowInfo.current
@@ -606,7 +592,7 @@ class MainActivity : ComponentActivity() {
                             if (searchQuery.isNotEmpty()) {
                                 navController.navigate(SearchRoutes.resultRoute(searchQuery))
 
-                                if (dataStore[PauseSearchHistoryKey] != true && dataStore[IncognitoModeKey] != true) {
+                                if (dataStore[PauseHistoryKey] != true && dataStore[IncognitoModeKey] != true) {
                                     lifecycleScope.launch(Dispatchers.IO) {
                                         runCatching {
                                             database.insert(SearchHistory(query = searchQuery))
@@ -1185,8 +1171,6 @@ class MainActivity : ComponentActivity() {
                                     navigationBuilder(
                                         navController = navController,
                                         scrollBehavior = topAppBarScrollBehavior,
-                                        latestVersionName = latestVersionName,
-                                        activity = this@MainActivity,
                                         snackbarHostState = snackbarHostState,
                                     )
                                 }

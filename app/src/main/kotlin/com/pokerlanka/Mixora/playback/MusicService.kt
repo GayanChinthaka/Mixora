@@ -110,26 +110,15 @@ import com.pokerlanka.mixora.MainActivity
 import com.pokerlanka.mixora.R
 import com.pokerlanka.mixora.constants.AndroidAutoTargetPlaylistKey
 import com.pokerlanka.mixora.constants.AudioNormalizationKey
-import com.pokerlanka.mixora.constants.AudioOffload
 import com.pokerlanka.mixora.constants.AudioQualityKey
-import com.pokerlanka.mixora.constants.AudioTrackPlaybackParamsKey
 import com.pokerlanka.mixora.constants.AutoDownloadOnLikeKey
-import com.pokerlanka.mixora.constants.AutoLoadMoreKey
+import com.pokerlanka.mixora.constants.EndlessMusicKey
 import com.pokerlanka.mixora.constants.AutoSkipNextOnErrorKey
-import com.pokerlanka.mixora.constants.StreamSourceAndroidVRKey
-import com.pokerlanka.mixora.constants.StreamSourceTVHTML5Key
-import com.pokerlanka.mixora.constants.StreamSourceVisionOSKey
-import com.pokerlanka.mixora.constants.StreamSourceWebCreatorKey
-import com.pokerlanka.mixora.constants.StreamSourceWebRemixKey
-import com.pokerlanka.mixora.constants.AutoplayKey
 import com.pokerlanka.mixora.constants.CrossfadeDurationKey
 import com.pokerlanka.mixora.constants.CrossfadeEnabledKey
 import com.pokerlanka.mixora.constants.CrossfadeGaplessKey
-import com.pokerlanka.mixora.constants.DisableLoadMoreWhenRepeatAllKey
-import com.pokerlanka.mixora.constants.EnableSongCacheKey
 import com.pokerlanka.mixora.constants.HideExplicitKey
 import com.pokerlanka.mixora.constants.HideVideoSongsKey
-import com.pokerlanka.mixora.constants.HistoryDuration
 import com.pokerlanka.mixora.constants.IncognitoModeKey
 import com.pokerlanka.mixora.constants.MediaSessionConstants
 import com.pokerlanka.mixora.constants.MediaSessionConstants.CommandAddToTargetPlaylist
@@ -137,19 +126,17 @@ import com.pokerlanka.mixora.constants.MediaSessionConstants.CommandToggleLike
 import com.pokerlanka.mixora.constants.MediaSessionConstants.CommandToggleRepeatMode
 import com.pokerlanka.mixora.constants.MediaSessionConstants.CommandToggleShuffle
 import com.pokerlanka.mixora.constants.MediaSessionConstants.CommandToggleStartRadio
-import com.pokerlanka.mixora.constants.PauseListenHistoryKey
+import com.pokerlanka.mixora.constants.MaxSongCacheSizeKey
+import com.pokerlanka.mixora.constants.PauseHistoryKey
 import com.pokerlanka.mixora.constants.PauseOnMute
 import com.pokerlanka.mixora.constants.PersistentQueueKey
-import com.pokerlanka.mixora.constants.PersistentShuffleAcrossQueuesKey
 import com.pokerlanka.mixora.constants.PlayerVolumeKey
 import com.pokerlanka.mixora.constants.PreventDuplicateTracksInQueueKey
-import com.pokerlanka.mixora.constants.RememberShuffleAndRepeatKey
 import com.pokerlanka.mixora.constants.RepeatModeKey
 import com.pokerlanka.mixora.constants.ResumeOnBluetoothConnectKey
 import com.pokerlanka.mixora.constants.ShuffleModeKey
-import com.pokerlanka.mixora.constants.ShufflePlaylistFirstKey
-import com.pokerlanka.mixora.constants.SimilarContent
-import com.pokerlanka.mixora.constants.SkipSilenceInstantKey
+import com.pokerlanka.mixora.constants.TARGET_LOUDNESS_LUFS
+import com.pokerlanka.mixora.constants.YOUTUBE_LOUDNESS_LUFS
 import com.pokerlanka.mixora.constants.SkipSilenceKey
 import com.pokerlanka.mixora.db.MusicDatabase
 import com.pokerlanka.mixora.db.entities.Event
@@ -171,8 +158,6 @@ import com.pokerlanka.mixora.extensions.findNextMediaItemById
 import com.pokerlanka.mixora.extensions.isSyncEnabled
 import com.pokerlanka.mixora.extensions.mediaItems
 import com.pokerlanka.mixora.extensions.metadata
-import com.pokerlanka.mixora.extensions.setOffloadEnabled
-import com.pokerlanka.mixora.extensions.toEnum
 import com.pokerlanka.mixora.extensions.toMediaItem
 import com.pokerlanka.mixora.extensions.toPersistQueue
 import com.pokerlanka.mixora.extensions.toQueue
@@ -183,7 +168,6 @@ import com.pokerlanka.mixora.models.isRadioId
 import com.pokerlanka.mixora.models.radioStreamUrl
 import com.pokerlanka.mixora.models.toMediaMetadata
 import com.pokerlanka.mixora.models.toRadioStation
-import com.pokerlanka.mixora.playback.audio.SilenceDetectorAudioProcessor
 import com.pokerlanka.mixora.playback.queues.EmptyQueue
 import com.pokerlanka.mixora.playback.queues.ListQueue
 import com.pokerlanka.mixora.playback.queues.Queue
@@ -191,8 +175,6 @@ import com.pokerlanka.mixora.playback.queues.YouTubeQueue
 import com.pokerlanka.mixora.playback.queues.YouTubePlaylistQueue
 import com.pokerlanka.mixora.playback.queues.filterExplicit
 import com.pokerlanka.mixora.playback.queues.filterVideoSongs
-import com.pokerlanka.mixora.constants.LoudnessLevel
-import com.pokerlanka.mixora.constants.LoudnessLevelKey
 import com.pokerlanka.mixora.utils.CoilBitmapLoader
 import com.pokerlanka.mixora.utils.NetworkConnectivityObserver
 import com.pokerlanka.mixora.utils.SyncUtils
@@ -209,7 +191,6 @@ import com.pokerlanka.mixora.widget.PlaylistWidgetReceiver
 import com.pokerlanka.mixora.ui.utils.resize
 import dagger.hilt.android.AndroidEntryPoint
 import kotlinx.coroutines.CancellationException
-import kotlin.coroutines.coroutineContext
 import kotlin.time.Duration.Companion.seconds
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -248,8 +229,8 @@ import javax.inject.Inject
 import kotlin.random.Random
 import java.util.Collections
 
-private const val INSTANT_SILENCE_SKIP_STEP_MS = 15_000L
-private const val INSTANT_SILENCE_SKIP_SETTLE_MS = 350L
+/** How long a song must play before it counts in the history. */
+private const val HISTORY_MIN_PLAY_MS = 30_000L
 
 @OptIn(ExperimentalCoroutinesApi::class, FlowPreview::class)
 @androidx.annotation.OptIn(UnstableApi::class)
@@ -400,10 +381,6 @@ class MusicService :
     private val _playerFlow = MutableStateFlow<ExoPlayer?>(null)
     val playerFlow = _playerFlow.asStateFlow()
 
-    private val playerSilenceProcessors = HashMap<Player, SilenceDetectorAudioProcessor>()
-
-    private val instantSilenceSkipEnabled = MutableStateFlow(false)
-
     private var isAudioEffectSessionOpened = false
     private var openedAudioEffectSessionId: Int = C.AUDIO_SESSION_ID_UNSET
     private val playerNormalizationProcessors = HashMap<Player, VolumeNormalizationAudioProcessor>()
@@ -414,9 +391,6 @@ class MusicService :
     @Volatile
     private var normalizationEnabledCached: Boolean = false
 
-    @Volatile
-    private var loudnessLevelCached: LoudnessLevel = LoudnessLevel.BALANCED
-
     private var cachedNormalizationGainMb: Int? = null
     private var cachedNormalizationEnabled: Boolean = false
 
@@ -426,11 +400,10 @@ class MusicService :
 
     private fun isIncognito(): Boolean = dataStore.get(IncognitoModeKey, false)
 
+    /** A size of 0 turns the song cache off. */
+    private fun usesSongCache(): Boolean = !isIncognito() && dataStore.get(MaxSongCacheSizeKey, 1024) != 0
 
     val automixItems = MutableStateFlow<List<MediaItem>>(emptyList())
-
-    // Tracks the original queue size to distinguish original items from auto-added ones
-    private var originalQueueSize: Int = 0
 
     private var consecutivePlaybackErr = 0
     private var retryJob: Job? = null
@@ -445,23 +418,16 @@ class MusicService :
     // and necessary — to explicitly resume playback once connectivity returns, rather than
     // leaving the player "prepared but paused" forever.
     private var pausedDueToNetworkError = false
-    private var silenceSkipJob: Job? = null
 
     // Cached preferences to avoid runBlocking DataStore reads in hot paths
     @Volatile
     private var cachedPersistentQueue = true
     @Volatile
-    private var cachedAutoplay = true
-    @Volatile
-    private var cachedDisableLoadMoreWhenRepeatAll = false
-    @Volatile
     private var cachedHideExplicit = false
     @Volatile
     private var cachedHideVideoSongs = false
     @Volatile
-    private var cachedShufflePlaylistFirst = false
-    @Volatile
-    private var cachedAutoLoadMore = true
+    private var cachedEndlessMusic = true
 
     // URL cache for stream URLs - class-level so it can be invalidated on errors
     private val songUrlCache = StreamUrlCache()
@@ -644,9 +610,7 @@ class MusicService :
                 .build()
         player.repeatMode = startupPrefs!![RepeatModeKey] ?: REPEAT_MODE_OFF
 
-        if (startupPrefs!![RememberShuffleAndRepeatKey] ?: true) {
-            player.shuffleModeEnabled = startupPrefs!![ShuffleModeKey] ?: false
-        }
+        player.shuffleModeEnabled = startupPrefs!![ShuffleModeKey] ?: false
 
         // Keep a connected controller so that notification works
         val sessionToken = SessionToken(this, ComponentName(this, MusicService::class.java))
@@ -790,25 +754,11 @@ class MusicService :
 
 
         dataStore.data
-            .map { (it[SkipSilenceKey] ?: false) to (it[SkipSilenceInstantKey] ?: false) }
+            .map { it[SkipSilenceKey] ?: false }
             .distinctUntilChanged()
-            .collectLatest(scope) { (skipSilence, instantSkip) ->
+            .collectLatest(scope) { skipSilence ->
                 player.skipSilenceEnabled = skipSilence
                 secondaryPlayer?.skipSilenceEnabled = skipSilence
-
-                val enableInstant = skipSilence && instantSkip
-                instantSilenceSkipEnabled.value = enableInstant
-
-                playerSilenceProcessors.values.forEach { processor ->
-                    processor.instantModeEnabled = enableInstant
-                    if (!enableInstant) {
-                        processor.resetTracking()
-                    }
-                }
-
-                if (!enableInstant) {
-                    silenceSkipJob?.cancel()
-                }
             }
 
         combine(
@@ -816,83 +766,12 @@ class MusicService :
             dataStore.data
                 .map { it[AudioNormalizationKey] ?: true }
                 .distinctUntilChanged(),
-            dataStore.data
-                .map { prefs -> prefs[LoudnessLevelKey].toEnum(LoudnessLevel.BALANCED) }
-                .distinctUntilChanged(),
-        ) { format, normalizeAudio, loudnessLevel ->
-            Triple(format, normalizeAudio, loudnessLevel)
-        }.collectLatest(scope) { (format, normalizeAudio, loudnessLevel) ->
+        ) { format, normalizeAudio ->
+            format to normalizeAudio
+        }.collectLatest(scope) { (_, normalizeAudio) ->
             normalizationEnabledCached = normalizeAudio
-            loudnessLevelCached = loudnessLevel
             setupAudioNormalization()
         }
-
-        combine(
-            dataStore.data.map { it[AudioOffload] ?: false },
-            dataStore.data.map { it[CrossfadeEnabledKey] ?: false },
-        ) { offloadPref, crossfadeEnabled ->
-            // Force disable offload if crossfade is enabled to prevent volume ramp issues
-            if (crossfadeEnabled) false else offloadPref
-        }.distinctUntilChanged()
-            .collectLatest(scope) { useOffload ->
-                player.setOffloadEnabled(useOffload)
-                secondaryPlayer?.setOffloadEnabled(useOffload)
-            }
-
-        var isFirstAudioTrackParamsEmit = true
-        dataStore.data
-            .map { it[AudioTrackPlaybackParamsKey] ?: true }
-            .distinctUntilChanged()
-            .collectLatest(scope) { useAudioTrackParams ->
-                if (isFirstAudioTrackParamsEmit) {
-                    isFirstAudioTrackParamsEmit = false
-                    return@collectLatest
-                }
-
-                Timber.tag("MusicService").i("AudioTrackPlaybackParams changed to: $useAudioTrackParams")
-
-                val currentIndex = player.currentMediaItemIndex
-                val currentPosition = player.currentPosition
-                val playWhenReady = player.playWhenReady
-                val repeatMode = player.repeatMode
-                val shuffleModeEnabled = player.shuffleModeEnabled
-                val playbackParameters = player.playbackParameters
-                val volume = player.volume
-                val mediaItems = List(player.mediaItemCount) { index ->
-                    player.getMediaItemAt(index)
-                }
-
-                player.removeListener(this)
-                sleepTimer?.let { player.removeListener(it) }
-                playerNormalizationProcessors.remove(player)
-                playerSilenceProcessors.remove(player)
-                player.release()
-
-                val newPlayer = createExoPlayer()
-                newPlayer.addListener(this@MusicService)
-                sleepTimer?.let { newPlayer.addListener(it) }
-
-                sleepTimer?.player = newPlayer
-
-                try {
-                    mediaSession?.let { (it as MediaSession).player = newPlayer }
-                } catch (e: Exception) {
-                    Timber.tag(TAG).e(e, "Failed to swap player in MediaSession")
-                }
-
-                newPlayer.setMediaItems(mediaItems, currentIndex, currentPosition)
-                newPlayer.repeatMode = repeatMode
-                newPlayer.shuffleModeEnabled = shuffleModeEnabled
-                newPlayer.playbackParameters = playbackParameters
-                newPlayer.volume = volume
-                newPlayer.playWhenReady = playWhenReady
-                newPlayer.prepare()
-
-                player = newPlayer
-                _playerFlow.value = newPlayer
-
-                Timber.tag("MusicService").i("Player recreated with AudioTrackPlaybackParams: $useAudioTrackParams")
-            }
 
         dataStore.data.map { prefs ->
             Triple(
@@ -912,39 +791,13 @@ class MusicService :
             dataStore.data.map { it[PersistentQueueKey] ?: true }.distinctUntilChanged().collect { cachedPersistentQueue = it }
         }
         scope.launch {
-            dataStore.data.map { it[AutoplayKey] ?: true }.distinctUntilChanged().collect { cachedAutoplay = it }
-        }
-        scope.launch {
-            dataStore.data.map { it[DisableLoadMoreWhenRepeatAllKey] ?: false }.distinctUntilChanged().collect { cachedDisableLoadMoreWhenRepeatAll = it }
-        }
-        scope.launch {
             dataStore.data.map { it[HideExplicitKey] ?: false }.distinctUntilChanged().collect { cachedHideExplicit = it }
         }
         scope.launch {
             dataStore.data.map { it[HideVideoSongsKey] ?: false }.distinctUntilChanged().collect { cachedHideVideoSongs = it }
         }
         scope.launch {
-            dataStore.data.map { it[ShufflePlaylistFirstKey] ?: false }.distinctUntilChanged().collect { cachedShufflePlaylistFirst = it }
-        }
-        scope.launch {
-            dataStore.data.map { it[AutoLoadMoreKey] ?: true }.distinctUntilChanged().collect { cachedAutoLoadMore = it }
-        }
-        // Keep YTPlayerUtils in sync with the stream source toggles (Settings → Stream sources).
-        // Map to the derived set + distinctUntilChanged so an unrelated preference write doesn't
-        // rebuild the set and rewrite the @Volatile field on every DataStore emission.
-        scope.launch {
-            dataStore.data
-                .map { prefs ->
-                    buildSet {
-                        if (prefs[StreamSourceWebRemixKey] == false) add("WEB_REMIX")
-                        if (prefs[StreamSourceTVHTML5Key] == false) add("TVHTML5")
-                        if (prefs[StreamSourceAndroidVRKey] == false) add("ANDROID_VR")
-                        if (prefs[StreamSourceVisionOSKey] == false) add("VISIONOS")
-                        if (prefs[StreamSourceWebCreatorKey] == false) add("WEB_CREATOR")
-                    }
-                }
-                .distinctUntilChanged()
-                .collect { YTPlayerUtils.disabledStreamClients = it }
+            dataStore.data.map { it[EndlessMusicKey] ?: true }.distinctUntilChanged().collect { cachedEndlessMusic = it }
         }
 
         if (startupPrefs!![PersistentQueueKey] ?: true) {
@@ -1051,28 +904,11 @@ class MusicService :
         val eqProcessor = CustomEqualizerAudioProcessor()
         equalizerService.addAudioProcessor(eqProcessor)
 
-        val silenceProcessor = SilenceDetectorAudioProcessor { handleLongSilenceDetected() }
-
-        // Set initial state — use pre-read prefs when available, otherwise fall back to DataStore
-        val useAudioTrackPlaybackParams = if (prefs != null) {
-            val skipSilence = prefs[SkipSilenceKey] ?: false
-            val instantSkip = prefs[SkipSilenceInstantKey] ?: false
-            silenceProcessor.instantModeEnabled = skipSilence && instantSkip
-            prefs[AudioTrackPlaybackParamsKey] ?: true
-        } else {
-            runBlocking {
-                val skipSilence = dataStore.get(SkipSilenceKey, false)
-                val instantSkip = dataStore.get(SkipSilenceInstantKey, false)
-                silenceProcessor.instantModeEnabled = skipSilence && instantSkip
-                dataStore.get(AudioTrackPlaybackParamsKey, true)
-            }
-        }
-
         val player =
             ExoPlayer
                 .Builder(this)
                 .setMediaSourceFactory(createMediaSourceFactory())
-                .setRenderersFactory(createRenderersFactory(normalizationProcessor, eqProcessor, silenceProcessor, useAudioTrackPlaybackParams))
+                .setRenderersFactory(createRenderersFactory(normalizationProcessor, eqProcessor))
                 .setLoadControl(
                     // Start playback once ~750ms is buffered (media3's default is 1000ms) so first
                     // audio is audible a touch sooner. min/max/after-rebuffer match the media3 1.x
@@ -1097,23 +933,13 @@ class MusicService :
                 .build()
 
         playerNormalizationProcessors[player] = normalizationProcessor
-        playerSilenceProcessors[player] = silenceProcessor
 
-        if (prefs != null) {
-            val offload = prefs[AudioOffload] ?: false
-            val crossfade = prefs[CrossfadeEnabledKey] ?: false
-            player.setOffloadEnabled(if (crossfade) false else offload)
-            player.skipSilenceEnabled = prefs[SkipSilenceKey] ?: false
-        } else {
-            player.apply {
-                runBlocking {
-                    val offload = dataStore.get(AudioOffload, false)
-                    val crossfade = dataStore.get(CrossfadeEnabledKey, false)
-                    setOffloadEnabled(if (crossfade) false else offload)
-                    skipSilenceEnabled = dataStore.get(SkipSilenceKey, false)
-                }
+        player.skipSilenceEnabled =
+            if (prefs != null) {
+                prefs[SkipSilenceKey] ?: false
+            } else {
+                dataStore.get(SkipSilenceKey, false)
             }
-        }
         player.addAnalyticsListener(PlaybackStatsListener(false, this@MusicService))
 
         // Cleanup handled manually in onDestroy/release
@@ -1533,11 +1359,9 @@ class MusicService :
 
         currentQueue = queue
         queueTitle.value = null
-        val persistShuffleAcrossQueues = dataStore.get(PersistentShuffleAcrossQueuesKey, false)
-        if (!persistShuffleAcrossQueues && !restoringQueue) {
+        if (!restoringQueue) {
             player.shuffleModeEnabled = false
         }
-        originalQueueSize = 0
         if (queue.preloadItem != null) {
             player.setMediaItem(queue.preloadItem!!.toMediaItem())
             player.prepare()
@@ -1556,8 +1380,6 @@ class MusicService :
                 queueTitle.value = initialStatus.title
             }
             if (initialStatus.items.isEmpty()) return@launch
-            // Track original queue size for shuffle playlist first feature
-            originalQueueSize = initialStatus.items.size
             if (queue.preloadItem != null) {
                 player.addMediaItems(
                     0,
@@ -1586,16 +1408,14 @@ class MusicService :
             }
 
             if (player.shuffleModeEnabled) {
-                val shufflePlaylistFirst = dataStore.get(ShufflePlaylistFirstKey, false)
-                applyShuffleOrder(player.currentMediaItemIndex, player.mediaItemCount, shufflePlaylistFirst)
+                applyShuffleOrder(player.currentMediaItemIndex, player.mediaItemCount)
             }
         }
     }
 
-    fun adoptQueue(queue: Queue, title: String? = null, initialQueueSize: Int = 0) {
+    fun adoptQueue(queue: Queue, title: String? = null) {
         currentQueue = queue
         queueTitle.value = title
-        originalQueueSize = initialQueueSize
     }
 
     fun startRadioSeamlessly() {
@@ -1648,8 +1468,7 @@ class MusicService :
 
                     player.addMediaItems(currentIndex + 1, radioItems)
                     if (player.shuffleModeEnabled) {
-                        val shufflePlaylistFirst = dataStore.get(ShufflePlaylistFirstKey, false)
-                        applyShuffleOrder(player.currentMediaItemIndex, player.mediaItemCount, shufflePlaylistFirst)
+                        applyShuffleOrder(player.currentMediaItemIndex, player.mediaItemCount)
                     }
                 }
 
@@ -1683,7 +1502,6 @@ class MusicService :
                                     applyShuffleOrder(
                                         player.currentMediaItemIndex,
                                         player.mediaItemCount,
-                                        cachedShufflePlaylistFirst,
                                     )
                                 }
                             }
@@ -1706,9 +1524,7 @@ class MusicService :
     }
 
     fun getAutomix(playlistId: String) {
-        if (dataStore.get(SimilarContent, true) &&
-            !(dataStore.get(DisableLoadMoreWhenRepeatAllKey, false) && player.repeatMode == REPEAT_MODE_ALL)
-        ) {
+        if (dataStore.get(EndlessMusicKey, true)) {
             scope.launch(SilentHandler) {
                 try {
                     YouTube
@@ -1910,8 +1726,7 @@ class MusicService :
 
         player.addMediaItems(items)
         if (player.shuffleModeEnabled) {
-            val shufflePlaylistFirst = dataStore.get(ShufflePlaylistFirstKey, false)
-            applyShuffleOrder(player.currentMediaItemIndex, player.mediaItemCount, shufflePlaylistFirst)
+            applyShuffleOrder(player.currentMediaItemIndex, player.mediaItemCount)
         }
         player.prepare()
     }
@@ -2029,11 +1844,8 @@ class MusicService :
     private fun seedLoudnessCacheFromPrefs() {
         val prefs = startupPrefs!!
         normalizationEnabledCached = prefs[AudioNormalizationKey] ?: true
-        loudnessLevelCached = prefs[LoudnessLevelKey].toEnum(LoudnessLevel.BALANCED)
 
-        Timber.tag(TAG).d(
-            "Seeded loudness cache: normalization=$normalizationEnabledCached, level=$loudnessLevelCached"
-        )
+        Timber.tag(TAG).d("Seeded loudness cache: normalization=$normalizationEnabledCached")
     }
 
     private fun applyCachedAudioNormalizationNow() {
@@ -2071,12 +1883,10 @@ class MusicService :
                         database.format(currentMediaId).first()
                     }
 
-                    val targetLufs = loudnessLevelCached.targetLufs
-
                     Timber.tag(TAG).d("Audio normalization enabled: $normalizeAudio")
                     
                     val measuredLufs: Double? = format?.perceptualLoudnessDb
-                        ?: format?.loudnessDb?.let { it + LoudnessLevel.AGGRESSIVE.targetLufs }
+                        ?: format?.loudnessDb?.let { it + YOUTUBE_LOUDNESS_LUFS }
 
                     withContext(Dispatchers.Main) {
                         if (!isActive || requestGeneration != loudnessSetupGeneration) return@withContext
@@ -2084,7 +1894,7 @@ class MusicService :
 
                         when {
                             measuredLufs != null -> {
-                                val loudnessDb = measuredLufs - targetLufs
+                                val loudnessDb = measuredLufs - TARGET_LOUDNESS_LUFS
                                 val targetGain = (-loudnessDb * 100.0).toInt()
                                 val clampedGain = targetGain.coerceIn(MIN_GAIN_MB, MAX_GAIN_MB)
 
@@ -2301,11 +2111,10 @@ class MusicService :
             }
         }
 
-        if (cachedAutoLoadMore &&
+        if (cachedEndlessMusic &&
             reason != Player.MEDIA_ITEM_TRANSITION_REASON_REPEAT &&
             player.mediaItemCount - player.currentMediaItemIndex <= 5 &&
-            currentQueue.hasNextPage() &&
-            !(cachedDisableLoadMoreWhenRepeatAll && player.repeatMode == REPEAT_MODE_ALL)
+            currentQueue.hasNextPage()
         ) {
             scope.launch(SilentHandler) {
                 val mediaItems =
@@ -2318,7 +2127,7 @@ class MusicService :
                 if (player.playbackState != STATE_IDLE && mediaItems.isNotEmpty()) {
                     player.addMediaItems(mediaItems)
                     if (player.shuffleModeEnabled) {
-                        applyShuffleOrder(player.currentMediaItemIndex, player.mediaItemCount, cachedShufflePlaylistFirst)
+                        applyShuffleOrder(player.currentMediaItemIndex, player.mediaItemCount)
                     }
                 }
             }
@@ -2363,7 +2172,7 @@ class MusicService :
                 return
             }
 
-            if (cachedAutoplay && player.hasNextMediaItem()) {
+            if (player.hasNextMediaItem()) {
                 player.seekToNextMediaItem()
                 player.prepare()
                 if (castConnectionHandler?.isCasting?.value != true) {
@@ -2372,8 +2181,7 @@ class MusicService :
             }
         }
 
-        // Save state when playback state changes (but not during silence skipping)
-        if (cachedPersistentQueue && !isSilenceSkipping) {
+        if (cachedPersistentQueue) {
             saveQueueToDisk()
         }
 
@@ -2532,18 +2340,15 @@ class MusicService :
         if (shuffleModeEnabled) {
             if (player.mediaItemCount == 0) return
 
-            val shufflePlaylistFirst = dataStore.get(ShufflePlaylistFirstKey, false)
             val currentIndex = player.currentMediaItemIndex
             val totalCount = player.mediaItemCount
 
-            applyShuffleOrder(currentIndex, totalCount, shufflePlaylistFirst)
+            applyShuffleOrder(currentIndex, totalCount)
         }
 
-        if (dataStore.get(RememberShuffleAndRepeatKey, true)) {
-            scope.launch {
-                safeDataStoreEdit { settings ->
-                    settings[ShuffleModeKey] = shuffleModeEnabled
-                }
+        scope.launch {
+            safeDataStoreEdit { settings ->
+                settings[ShuffleModeKey] = shuffleModeEnabled
             }
         }
 
@@ -2565,49 +2370,23 @@ class MusicService :
         }
     }
 
-    /**
-     * Applies a new shuffle order to the player, maintaining the current item's position.
-     * If `shufflePlaylistFirst` is true, it attempts to shuffle original items separately from added items.
-     */
+    /** Shuffles the queue, with the current song first. */
     private fun applyShuffleOrder(
         currentIndex: Int,
         totalCount: Int,
-        shufflePlaylistFirst: Boolean,
     ) {
         if (totalCount == 0) return
 
-        if (shufflePlaylistFirst && originalQueueSize > 0 && originalQueueSize < totalCount) {
-            // Shuffle original items and added items separately
-            val originalIndices = (0 until originalQueueSize).filter { it != currentIndex }.toMutableList()
-            val addedIndices = (originalQueueSize until totalCount).filter { it != currentIndex }.toMutableList()
-
-            originalIndices.shuffle()
-            addedIndices.shuffle()
-
-            val shuffledIndices = IntArray(totalCount)
-            var pos = 0
-            shuffledIndices[pos++] = currentIndex
-
-            if (currentIndex < originalQueueSize) {
-                originalIndices.forEach { shuffledIndices[pos++] = it }
-                addedIndices.forEach { shuffledIndices[pos++] = it }
-            } else {
-                (0 until originalQueueSize).shuffled().forEach { shuffledIndices[pos++] = it }
-                addedIndices.forEach { shuffledIndices[pos++] = it }
-            }
-            player.setShuffleOrder(DefaultShuffleOrder(shuffledIndices, System.currentTimeMillis()))
-        } else {
-            val shuffledIndices = IntArray(totalCount) { it }
-            shuffledIndices.shuffle()
-            // Ensure current item is first in the shuffle order
-            val currentItemIndexInShuffled = shuffledIndices.indexOf(currentIndex)
-            if (currentItemIndexInShuffled != -1) { // Should always be true if totalCount > 0
-                val temp = shuffledIndices[0]
-                shuffledIndices[0] = shuffledIndices[currentItemIndexInShuffled]
-                shuffledIndices[currentItemIndexInShuffled] = temp
-            }
-            player.setShuffleOrder(DefaultShuffleOrder(shuffledIndices, System.currentTimeMillis()))
+        val shuffledIndices = IntArray(totalCount) { it }
+        shuffledIndices.shuffle()
+        // Ensure current item is first in the shuffle order
+        val currentItemIndexInShuffled = shuffledIndices.indexOf(currentIndex)
+        if (currentItemIndexInShuffled != -1) { // Should always be true if totalCount > 0
+            val temp = shuffledIndices[0]
+            shuffledIndices[0] = shuffledIndices[currentItemIndexInShuffled]
+            shuffledIndices[currentItemIndexInShuffled] = temp
         }
+        player.setShuffleOrder(DefaultShuffleOrder(shuffledIndices, System.currentTimeMillis()))
     }
 
     /**
@@ -3177,10 +2956,8 @@ class MusicService :
      */
     private fun handleFinalFailure() {
         val autoSkipOnError = dataStore.get(AutoSkipNextOnErrorKey, false)
-        val autoplay = dataStore.get(AutoplayKey, true)
-        val canAdvance = player.hasNextMediaItem()
 
-        if (autoSkipOnError || (autoplay && canAdvance)) {
+        if (autoSkipOnError || player.hasNextMediaItem()) {
             Timber.tag(TAG).d("All recovery attempts exhausted, auto-skipping to next track")
             skipOnError()
         } else {
@@ -3231,7 +3008,7 @@ class MusicService :
                     )
                     .setCacheWriteDataSinkFactory(
                         DataSink.Factory {
-                            if (isIncognito()) {
+                            if (!usesSongCache()) {
                                 object : DataSink {
                                     override fun open(dataSpec: DataSpec) {}
                                     override fun write(buffer: ByteArray, offset: Int, length: Int) {}
@@ -3245,51 +3022,6 @@ class MusicService :
             ).setCacheWriteDataSinkFactory(null)
             .setFlags(FLAG_IGNORE_CACHE_ON_ERROR)
 
-    private var isSilenceSkipping = false
-
-    private fun handleLongSilenceDetected() {
-        if (!instantSilenceSkipEnabled.value) return
-        if (silenceSkipJob?.isActive == true) return
-
-        silenceSkipJob =
-            scope.launch {
-                // Debounce so short fades or transitions do not trigger a jump.
-                delay(200)
-                performInstantSilenceSkip()
-            }
-    }
-
-    private suspend fun performInstantSilenceSkip() {
-        val duration = player.duration.takeIf { it != C.TIME_UNSET && it > 0 } ?: return
-        if (duration <= INSTANT_SILENCE_SKIP_STEP_MS) return
-
-        isSilenceSkipping = true
-        try {
-            var hops = 0
-            val silenceProcessor = playerSilenceProcessors[player] ?: return
-            while (coroutineContext.isActive && instantSilenceSkipEnabled.value && silenceProcessor.isCurrentlySilent()) {
-                val current = player.currentPosition
-                val target = (current + INSTANT_SILENCE_SKIP_STEP_MS).coerceAtMost(duration - 500)
-
-                if (target <= current) break
-
-                // Reset silence tracking before seeking to prevent immediate re-trigger
-                silenceProcessor.resetTracking()
-                player.seekTo(target)
-                hops++
-
-                if (hops >= 80 || target >= duration - 500) break
-
-                delay(INSTANT_SILENCE_SKIP_SETTLE_MS)
-            }
-            if (hops > 0) {
-                Timber.tag(TAG).d("Silence skip: jumped $hops times")
-            }
-        } finally {
-            isSilenceSkipping = false
-        }
-    }
-
     private fun createDataSourceFactory(): DataSource.Factory {
         return ResolvingDataSource.Factory(createCacheDataSource()) { dataSpec ->
             val mediaId = dataSpec.key ?: error("No media id")
@@ -3297,7 +3029,7 @@ class MusicService :
             val shouldBypassCache = bypassCacheForQualityChange.contains(mediaId)
 
             if (!shouldBypassCache) {
-                val usePlayerCache = dataStore.get(EnableSongCacheKey, true) && !isIncognito()
+                val usePlayerCache = usesSongCache()
 
                 val contentLength =
                     runBlocking(Dispatchers.IO) {
@@ -3489,8 +3221,6 @@ class MusicService :
     private fun createRenderersFactory(
         normalizationProcessor: VolumeNormalizationAudioProcessor,
         eqProcessor: CustomEqualizerAudioProcessor,
-        silenceProcessor: SilenceDetectorAudioProcessor,
-        useAudioTrackPlaybackParams: Boolean,
     ) = object : DefaultRenderersFactory(this) {
         override fun buildAudioRenderers(
             context: Context,
@@ -3543,13 +3273,12 @@ class MusicService :
         ) = DefaultAudioSink
             .Builder(this@MusicService)
             .setEnableFloatOutput(enableFloatOutput)
-            .setEnableAudioTrackPlaybackParams(useAudioTrackPlaybackParams)
+            .setEnableAudioTrackPlaybackParams(true)
             .setAudioProcessorChain(
                 DefaultAudioSink.DefaultAudioProcessorChain(
                     arrayOf(
                         normalizationProcessor,
                         eqProcessor,
-                        silenceProcessor,
                     ),
                     SilenceSkippingAudioProcessor(2_000_000, 20_000, 256),
                     SonicAudioProcessor(),
@@ -3568,10 +3297,9 @@ class MusicService :
         val mediaItem = eventTime.timeline.getWindow(eventTime.windowIndex, Timeline.Window()).mediaItem
         // The history is one of songs, here and at YouTube.
         if (mediaItem.mediaId.isRadioId) return
-        val historyDurationMs = dataStore[HistoryDuration]?.times(1000f) ?: 30000f
-        val isListenHistoryPaused = dataStore.get(PauseListenHistoryKey, false)
+        val isHistoryPaused = dataStore.get(PauseHistoryKey, false)
 
-        if (playbackStats.totalPlayTimeMs >= historyDurationMs && !isListenHistoryPaused) {
+        if (playbackStats.totalPlayTimeMs >= HISTORY_MIN_PLAY_MS && !isHistoryPaused) {
             database.query {
                 incrementTotalPlayTime(mediaItem.mediaId, playbackStats.totalPlayTimeMs)
                 try {
@@ -3587,7 +3315,7 @@ class MusicService :
             }
         }
 
-        if (playbackStats.totalPlayTimeMs >= historyDurationMs && !isListenHistoryPaused) {
+        if (playbackStats.totalPlayTimeMs >= HISTORY_MIN_PLAY_MS && !isHistoryPaused) {
             scope.launch(Dispatchers.IO) {
                 if (!isSyncEnabled()) return@launch
                 if (database.songEntity(mediaItem.mediaId)?.isLocal == true) return@launch
@@ -3852,7 +3580,6 @@ class MusicService :
         player.removeListener(this)
         sleepTimer?.let { player.removeListener(it) }
         playerNormalizationProcessors.remove(player)
-        playerSilenceProcessors.remove(player)
         initialBufferRecoveryJob?.cancel()
         controllerFuture?.let { MediaController.releaseFuture(it) }
 
@@ -4344,8 +4071,7 @@ class MusicService :
         performCrossfadeSwap()
 
         if (savedShuffleEnabled) {
-            val shufflePlaylistFirst = dataStore.get(ShufflePlaylistFirstKey, false)
-            applyShuffleOrder(player.currentMediaItemIndex, player.mediaItemCount, shufflePlaylistFirst)
+            applyShuffleOrder(player.currentMediaItemIndex, player.mediaItemCount)
         }
     }
 

@@ -87,13 +87,13 @@ import com.pokerlanka.innertube.models.YTItem
 import com.pokerlanka.mixora.LocalDatabase
 import com.pokerlanka.mixora.LocalPlayerConnection
 import com.pokerlanka.mixora.R
-import com.pokerlanka.mixora.constants.AutoRadioQueueKey
+import com.pokerlanka.mixora.constants.EndlessMusicKey
 import com.pokerlanka.mixora.constants.HideVideoSongsKey
 import com.pokerlanka.mixora.constants.IncognitoModeKey
 import com.pokerlanka.mixora.constants.MiniPlayerBottomSpacing
 import com.pokerlanka.mixora.constants.MiniPlayerHeight
 import com.pokerlanka.mixora.constants.NavigationBarHeight
-import com.pokerlanka.mixora.constants.PauseSearchHistoryKey
+import com.pokerlanka.mixora.constants.PauseHistoryKey
 import com.pokerlanka.mixora.db.entities.SearchHistory
 import com.pokerlanka.mixora.extensions.toMediaItem
 import com.pokerlanka.mixora.models.toMediaMetadata
@@ -160,10 +160,10 @@ fun OnlineSearchResult(
         }
     }
 
-    val pauseSearchHistory by rememberPreference(PauseSearchHistoryKey, defaultValue = false)
+    val pauseHistory by rememberPreference(PauseHistoryKey, defaultValue = false)
     val isIncognito by rememberPreference(IncognitoModeKey, defaultValue = false)
     val hideVideoSongs by rememberPreference(HideVideoSongsKey, defaultValue = false)
-    val autoRadioQueue by rememberPreference(AutoRadioQueueKey, defaultValue = true)
+    val endlessMusic by rememberPreference(EndlessMusicKey, defaultValue = true)
 
     BackHandler(enabled = isSearchFocused) {
         isSearchFocused = false
@@ -190,7 +190,7 @@ fun OnlineSearchResult(
                             inclusive = true
                         }
 
-                        if (!pauseSearchHistory && !isIncognito) {
+                        if (!pauseHistory && !isIncognito) {
                             coroutineScope.launch(Dispatchers.IO) {
                                 database.query {
                                     insert(SearchHistory(query = searchQuery))
@@ -314,7 +314,7 @@ fun OnlineSearchResult(
                                         playerConnection.togglePlayPause()
                                     } else {
                                         playerConnection.playQueue(
-                                            if (autoRadioQueue) {
+                                            if (endlessMusic) {
                                                 YouTubeQueue(
                                                     WatchEndpoint(videoId = item.id),
                                                     item.toMediaMetadata(),

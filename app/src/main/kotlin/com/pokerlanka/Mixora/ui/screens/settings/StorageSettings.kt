@@ -6,31 +6,22 @@
 
 package com.pokerlanka.mixora.ui.screens.settings
 
+import android.text.format.Formatter
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.only
-import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.windowInsetsPadding
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Slider
-import androidx.compose.material3.Switch
-import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -41,62 +32,49 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.unit.dp
+import androidx.media3.datasource.cache.Cache
 import androidx.navigation.NavController
-import coil3.SingletonImageLoader
-import coil3.annotation.DelicateCoilApi
 import coil3.annotation.ExperimentalCoilApi
 import coil3.imageLoader
 import com.pokerlanka.mixora.LocalDatabase
-import com.pokerlanka.mixora.LocalPlayerAwareWindowInsets
 import com.pokerlanka.mixora.LocalPlayerConnection
 import com.pokerlanka.mixora.R
-import com.pokerlanka.mixora.constants.EnableSongCacheKey
-import com.pokerlanka.mixora.constants.MaxImageCacheSizeKey
+import com.pokerlanka.mixora.constants.AutoDownloadOnLikeKey
 import com.pokerlanka.mixora.constants.MaxSongCacheSizeKey
 import com.pokerlanka.mixora.extensions.tryOrNull
 import com.pokerlanka.mixora.ui.component.ActionPromptDialog
-import com.pokerlanka.mixora.ui.component.IconButton
 import com.pokerlanka.mixora.ui.component.Material3SettingsGroup
 import com.pokerlanka.mixora.ui.component.Material3SettingsItem
-import android.text.format.Formatter
-import com.pokerlanka.mixora.ui.utils.backToMain
 import com.pokerlanka.mixora.utils.rememberPreference
+import kotlin.math.roundToInt
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import okio.ByteString.Companion.encodeUtf8
-import java.io.File
-import kotlin.math.roundToInt
 
-@OptIn(ExperimentalCoilApi::class, ExperimentalMaterial3Api::class, DelicateCoilApi::class)
+
+@OptIn(ExperimentalCoilApi::class)
 @Composable
 fun StorageSettings(
     navController: NavController
 ) {
     val context = LocalContext.current
     val database = LocalDatabase.current
-    val imageDiskCache = context.imageLoader.diskCache ?: return
-    val playerCache = LocalPlayerConnection.current?.service?.playerCache ?: return
-    val downloadCache = LocalPlayerConnection.current?.service?.downloadCache ?: return
+    // None of these exist while the player is still starting, and images have none in incognito.
+    val service = LocalPlayerConnection.current?.service
+    val imageDiskCache = context.imageLoader.diskCache
+    val playerCache = service?.playerCache
+    val downloadCache = service?.downloadCache
 
     val coroutineScope = rememberCoroutineScope()
     val songCacheString = stringResource(R.string.song_cache).lowercase()
-    val imageCacheString = stringResource(R.string.image_cache).lowercase()
-    val (maxImageCacheSize, onMaxImageCacheSizeChange) = rememberPreference(
-        key = MaxImageCacheSizeKey,
-        defaultValue = 512
-    )
     val (maxSongCacheSize, onMaxSongCacheSizeChange) = rememberPreference(
         key = MaxSongCacheSizeKey,
         defaultValue = 1024
     )
-    val (enableSongCache, onEnableSongCacheChange) = rememberPreference(
-        key = EnableSongCacheKey,
-        defaultValue = true
-    )
+    var autoDownloadOnLike by rememberPreference(AutoDownloadOnLikeKey, defaultValue = false)
 
     var clearDownloads by remember { mutableStateOf(false) }
     var clearCacheDialog by remember { mutableStateOf(false) }
@@ -105,70 +83,29 @@ fun StorageSettings(
 
     // State for the confirmation dialog
     var showCacheWarningDialog by remember { mutableStateOf(false) }
-    var cacheType by remember { mutableStateOf("") }
-    var cacheUsage by remember { androidx.compose.runtime.mutableLongStateOf(0L) }
-    var onConfirmAction by remember { mutableStateOf<() -> Unit>({}) }
+    var pendingCacheSize by remember { mutableIntStateOf(0) }
 
-    var imageCacheSize by remember {
-        androidx.compose.runtime.mutableLongStateOf(imageDiskCache.size)
-    }
-    var playerCacheSize by remember {
-        androidx.compose.runtime.mutableLongStateOf(tryOrNull { playerCache.cacheSpace } ?: 0)
-    }
-    var downloadCacheSize by remember {
-        mutableLongStateOf(tryOrNull { downloadCache.cacheSpace } ?: 0)
-    }
-    val imageCacheProgress by animateFloatAsState(
-        targetValue =
-            (imageCacheSize.toFloat() / (maxImageCacheSize * 1024 * 1024L)).coerceIn(
-                0f,
-                1f,
-            ),
-        label = "imageCacheProgress",
-    )
+    var imageCacheSize by remember { mutableLongStateOf(0L) }
+    var playerCacheSize by remember { mutableLongStateOf(0L) }
+    var downloadCacheSize by remember { mutableLongStateOf(0L) }
     val playerCacheProgress by animateFloatAsState(
         targetValue =
-            (playerCacheSize.toFloat() / (maxSongCacheSize * 1024 * 1024L)).coerceIn(
-                0f,
-                1f,
-            ),
+            if (maxSongCacheSize > 0) (playerCacheSize.toFloat() / (maxSongCacheSize * MB)).coerceIn(0f, 1f) else 0f,
         label = "playerCacheProgress",
     )
 
-    LaunchedEffect(maxImageCacheSize) {
-        SingletonImageLoader.reset()
-        if (maxImageCacheSize == 0) {
-            coroutineScope.launch(Dispatchers.IO) {
-                imageDiskCache.clear()
-            }
-        }
-    }
-    LaunchedEffect(maxSongCacheSize) {
+    LaunchedEffect(maxSongCacheSize, playerCache) {
         if (maxSongCacheSize == 0) {
-            coroutineScope.launch(Dispatchers.IO) {
-                playerCache.keys.forEach { key ->
-                    playerCache.removeResource(key)
-                }
-            }
+            coroutineScope.launch(Dispatchers.IO) { playerCache?.clear() }
         }
     }
 
-    LaunchedEffect(imageDiskCache) {
+    LaunchedEffect(imageDiskCache, playerCache, downloadCache) {
         while (isActive) {
+            imageCacheSize = imageDiskCache?.size ?: 0
+            playerCacheSize = tryOrNull { playerCache?.cacheSpace } ?: 0
+            downloadCacheSize = tryOrNull { downloadCache?.cacheSpace } ?: 0
             delay(500)
-            imageCacheSize = imageDiskCache.size
-        }
-    }
-    LaunchedEffect(playerCache) {
-        while (isActive) {
-            delay(500)
-            playerCacheSize = tryOrNull { playerCache.cacheSpace } ?: 0
-        }
-    }
-    LaunchedEffect(downloadCache) {
-        while (isActive) {
-            delay(500)
-            downloadCacheSize = tryOrNull { downloadCache.cacheSpace } ?: 0
         }
     }
 
@@ -177,11 +114,7 @@ fun StorageSettings(
             title = stringResource(R.string.clear_all_downloads),
             onDismiss = { clearDownloads = false },
             onConfirm = {
-                coroutineScope.launch(Dispatchers.IO) {
-                    downloadCache.keys.forEach { key ->
-                        downloadCache.removeResource(key)
-                    }
-                }
+                coroutineScope.launch(Dispatchers.IO) { downloadCache?.clear() }
                 clearDownloads = false
             },
             onCancel = { clearDownloads = false },
@@ -195,11 +128,7 @@ fun StorageSettings(
             title = stringResource(R.string.clear_song_cache),
             onDismiss = { clearCacheDialog = false },
             onConfirm = {
-                coroutineScope.launch(Dispatchers.IO) {
-                    playerCache.keys.forEach { key ->
-                        playerCache.removeResource(key)
-                    }
-                }
+                coroutineScope.launch(Dispatchers.IO) { playerCache?.clear() }
                 clearCacheDialog = false
             },
             onCancel = { clearCacheDialog = false },
@@ -230,6 +159,7 @@ fun StorageSettings(
             onDismiss = { clearImageCacheDialog = false },
             onConfirm = {
                 coroutineScope.launch(Dispatchers.IO) {
+                    if (imageDiskCache == null) return@launch
                     val urlsToPreserve = mutableSetOf<String>()
                     val downloadedSongs =
                         try {
@@ -272,15 +202,15 @@ fun StorageSettings(
                 Text(
                     stringResource(
                         R.string.cache_size_warning_message,
-                        Formatter.formatShortFileSize(context, cacheUsage),
-                        cacheType,
+                        Formatter.formatShortFileSize(context, playerCacheSize),
+                        songCacheString,
                     ),
                 )
             },
             confirmButton = {
                 TextButton(
                     onClick = {
-                        onConfirmAction()
+                        onMaxSongCacheSizeChange(pendingCacheSize)
                         showCacheWarningDialog = false
                     },
                 ) {
@@ -298,221 +228,119 @@ fun StorageSettings(
         )
     }
 
-    Column(
-        Modifier
-            .windowInsetsPadding(
-                LocalPlayerAwareWindowInsets.current.only(
-                    WindowInsetsSides.Horizontal + WindowInsetsSides.Bottom,
-                ),
-            ).verticalScroll(rememberScrollState())
-            .padding(horizontal = 16.dp),
-    ) {
-        Spacer(
-            Modifier.windowInsetsPadding(
-                LocalPlayerAwareWindowInsets.current.only(
-                    WindowInsetsSides.Top,
-                ),
-            ),
-        )
+    SettingsPage(stringResource(R.string.settings_storage), navController) {
         Material3SettingsGroup(
-            title = stringResource(R.string.storage),
+            title = stringResource(R.string.downloaded_songs),
             items =
                 listOf(
-                    Material3SettingsItem(
-                        icon = painterResource(R.drawable.storage),
-                        title = { Text(stringResource(R.string.downloaded_songs)) },
-                        description = {
-                            Text(text = Formatter.formatShortFileSize(context, downloadCacheSize))
-                        },
+                    switchItem(
+                        icon = R.drawable.download,
+                        title = stringResource(R.string.auto_download_on_like),
+                        description = stringResource(R.string.auto_download_on_like_desc),
+                        checked = autoDownloadOnLike,
+                        onCheckedChange = { autoDownloadOnLike = it },
                     ),
-                    Material3SettingsItem(
-                        icon = painterResource(R.drawable.clear_all),
-                        title = { Text(stringResource(R.string.clear_all_downloads)) },
-                        onClick = {
-                            clearDownloads = true
-                        },
-                    ),
-                    Material3SettingsItem(
-                        icon = painterResource(R.drawable.language_korean_latin),
-                        title = { Text(stringResource(R.string.romanization_clear_cache)) },
-                        description = { Text(stringResource(R.string.romanization_clear_cache_desc)) },
-                        onClick = {
-                            clearRomanizationCacheDialog = true
-                        },
+                    linkItem(
+                        icon = R.drawable.clear_all,
+                        title = stringResource(R.string.clear_all_downloads),
+                        description = Formatter.formatShortFileSize(context, downloadCacheSize),
+                        onClick = { clearDownloads = true },
                     ),
                 ),
         )
 
         Material3SettingsGroup(
             title = stringResource(R.string.song_cache),
-            items = listOf(
-                Material3SettingsItem(
-                    icon = painterResource(R.drawable.cached),
-                    title = { Text(stringResource(R.string.enable_song_cache)) },
-                    description = { Text(stringResource(R.string.enable_song_cache_desc)) },
-                    trailingContent = {
-                        Switch(
-                            checked = enableSongCache,
-                            onCheckedChange = onEnableSongCacheChange,
-                            thumbContent = {
-                                Icon(
-                                    painter = painterResource(
-                                        id = if (enableSongCache) R.drawable.check else R.drawable.close
-                                    ),
-                                    contentDescription = null,
-                                    modifier = Modifier.size(SwitchDefaults.IconSize)
-                                )
-                            }
-                        )
-                    },
-                    onClick = { onEnableSongCacheChange(!enableSongCache) }
-                ),
-                Material3SettingsItem(
-                    icon = painterResource(R.drawable.cached),
-                    title = { Text(stringResource(R.string.max_song_cache_size)) },
-                    enabled = enableSongCache,
-                    description = {
-                        val songCacheValues =
-                            remember { listOf(0, 128, 256, 512, 1024, 2048, 4096, 8192, -1) }
-                        Column {
-                            Text(
-                                text = when (maxSongCacheSize) {
-                                    0 -> stringResource(R.string.disable)
-                                    -1 -> stringResource(R.string.unlimited)
-                                    else -> Formatter.formatShortFileSize(context, maxSongCacheSize * 1024 * 1024L)
-                                }
-                            )
-                            Slider(
-                                value = songCacheValues.indexOf(maxSongCacheSize).toFloat(),
-                                enabled = enableSongCache,
-                                onValueChange = {
-                                    val newValue = songCacheValues[it.roundToInt()]
-                                    val newLimitInBytes = if (newValue == -1) {
-                                        Long.MAX_VALUE
-                                    } else {
-                                        newValue * 1024 * 1024L
-                                    }
-
-                                        if (newLimitInBytes < playerCacheSize) {
-                                            cacheUsage = playerCacheSize
-                                            cacheType = songCacheString
-                                            onConfirmAction = { onMaxSongCacheSizeChange(newValue) }
-                                            showCacheWarningDialog = true
-                                        } else {
-                                            onMaxSongCacheSizeChange(newValue)
-                                        }
-                                    },
-                                    steps = songCacheValues.size - 2,
-                                    valueRange = 0f..(songCacheValues.size - 1).toFloat(),
-                                )
-                                LinearProgressIndicator(
-                                    progress = { playerCacheProgress },
-                                    modifier = Modifier.fillMaxWidth(),
-                                    strokeCap = StrokeCap.Round,
-                                )
-                                Spacer(modifier = Modifier.padding(2.dp))
-                                Text(
-                                    text =
-                                        if (maxSongCacheSize == -1) {
-                                            Formatter.formatShortFileSize(context, playerCacheSize)
-                                        } else {
-                                            "${Formatter.formatShortFileSize(context, playerCacheSize)} / ${
-                                                Formatter.formatShortFileSize(context, 
-                                                    maxSongCacheSize * 1024 * 1024L,
-                                                )
-                                            }"
-                                        },
-                                    style = MaterialTheme.typography.bodyMedium,
-                                )
+            items =
+                listOf(
+                    songCacheSizeItem(
+                        size = maxSongCacheSize,
+                        used = playerCacheSize,
+                        progress = { playerCacheProgress },
+                        onChange = { size ->
+                            if (size != -1 && size * MB < playerCacheSize) {
+                                pendingCacheSize = size
+                                showCacheWarningDialog = true
+                            } else {
+                                onMaxSongCacheSizeChange(size)
                             }
                         },
                     ),
-                    Material3SettingsItem(
-                        icon = painterResource(R.drawable.clear_all),
-                        title = { Text(stringResource(R.string.clear_song_cache)) },
-                        onClick = {
-                            clearCacheDialog = true
-                        },
+                    linkItem(
+                        icon = R.drawable.clear_all,
+                        title = stringResource(R.string.clear_song_cache),
+                        onClick = { clearCacheDialog = true },
                     ),
                 ),
         )
 
         Material3SettingsGroup(
-            title = stringResource(R.string.image_cache),
+            title = stringResource(R.string.misc),
             items =
                 listOf(
-                    Material3SettingsItem(
-                        icon = painterResource(R.drawable.manage_search),
-                        title = { Text(stringResource(R.string.max_image_cache_size)) },
-                        description = {
-                            val imageCacheValues =
-                                remember { listOf(0, 128, 256, 512, 1024, 2048, 4096, 8192) }
-                            Column {
-                                Text(
-                                    text =
-                                        when (maxImageCacheSize) {
-                                            0 -> stringResource(R.string.disable)
-                                            else -> Formatter.formatShortFileSize(context, maxImageCacheSize * 1024 * 1024L)
-                                        },
-                                )
-                                Slider(
-                                    value = imageCacheValues.indexOf(maxImageCacheSize).toFloat(),
-                                    onValueChange = {
-                                        val newValue = imageCacheValues[it.roundToInt()]
-                                        val newLimitInBytes = newValue * 1024 * 1024L
-
-                                        if (newLimitInBytes < imageCacheSize) {
-                                            cacheUsage = imageCacheSize
-                                            cacheType = imageCacheString
-                                            onConfirmAction = { onMaxImageCacheSizeChange(newValue) }
-                                            showCacheWarningDialog = true
-                                        } else {
-                                            onMaxImageCacheSizeChange(newValue)
-                                        }
-                                    },
-                                    steps = imageCacheValues.size - 2,
-                                    valueRange = 0f..(imageCacheValues.size - 1).toFloat(),
-                                )
-                                LinearProgressIndicator(
-                                    progress = { imageCacheProgress },
-                                    modifier = Modifier.fillMaxWidth(),
-                                    strokeCap = StrokeCap.Round,
-                                )
-                                Spacer(modifier = Modifier.padding(2.dp))
-                                Text(
-                                    text = "${Formatter.formatShortFileSize(context, imageCacheSize)} / ${
-                                        Formatter.formatShortFileSize(context, 
-                                            maxImageCacheSize * 1024 * 1024L,
-                                        )
-                                    }",
-                                    style = MaterialTheme.typography.bodyMedium,
-                                )
-                            }
-                        },
+                    linkItem(
+                        icon = R.drawable.insert_photo,
+                        title = stringResource(R.string.clear_image_cache),
+                        description = Formatter.formatShortFileSize(context, imageCacheSize),
+                        onClick = { clearImageCacheDialog = true },
                     ),
-                    Material3SettingsItem(
-                        icon = painterResource(R.drawable.clear_all),
-                        title = { Text(stringResource(R.string.clear_image_cache)) },
-                        onClick = {
-                            clearImageCacheDialog = true
-                        },
+                    linkItem(
+                        icon = R.drawable.language_korean_latin,
+                        title = stringResource(R.string.romanization_clear_cache),
+                        description = stringResource(R.string.romanization_clear_cache_desc),
+                        onClick = { clearRomanizationCacheDialog = true },
                     ),
                 ),
         )
     }
+}
 
-    TopAppBar(
-        title = { Text(stringResource(R.string.storage)) },
-        navigationIcon = {
-            IconButton(
-                onClick = navController::navigateUp,
-                onLongClick = navController::backToMain,
-            ) {
-                Icon(
-                    painterResource(R.drawable.arrow_back),
-                    contentDescription = null,
+private const val MB = 1024 * 1024L
+private val SONG_CACHE_SIZES = listOf(0, 128, 256, 512, 1024, 2048, 4096, 8192, -1)
+
+private fun Cache.clear() = keys.forEach { removeResource(it) }
+
+@Composable
+private fun songCacheSizeItem(
+    size: Int,
+    used: Long,
+    progress: () -> Float,
+    onChange: (Int) -> Unit,
+) = Material3SettingsItem(
+    icon = painterResource(R.drawable.cached),
+    title = { Text(stringResource(R.string.max_song_cache_size)) },
+    description = {
+        val context = LocalContext.current
+        // Follows the finger; the size is stored, and old songs cleared, only when it is let go.
+        var dragged by remember(size) { mutableIntStateOf(SONG_CACHE_SIZES.indexOf(size).coerceAtLeast(0)) }
+        val shown = SONG_CACHE_SIZES[dragged]
+        Column {
+            Text(
+                when (shown) {
+                    0 -> stringResource(R.string.off)
+                    -1 -> stringResource(R.string.unlimited)
+                    else -> Formatter.formatShortFileSize(context, shown * MB)
+                },
+            )
+            Slider(
+                value = dragged.toFloat(),
+                onValueChange = { dragged = it.roundToInt() },
+                onValueChangeFinished = {
+                    onChange(shown)
+                    // Back to the stored size, which moves here once the new one is accepted.
+                    dragged = SONG_CACHE_SIZES.indexOf(size).coerceAtLeast(0)
+                },
+                steps = SONG_CACHE_SIZES.size - 2,
+                valueRange = 0f..SONG_CACHE_SIZES.lastIndex.toFloat(),
+            )
+            if (size > 0) {
+                LinearProgressIndicator(
+                    progress = progress,
+                    modifier = Modifier.fillMaxWidth(),
+                    strokeCap = StrokeCap.Round,
                 )
             }
-        },
-    )
-}
+            Text(stringResource(R.string.song_cache_used, Formatter.formatShortFileSize(context, used)))
+        }
+    },
+)

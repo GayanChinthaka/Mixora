@@ -35,8 +35,6 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.repeatOnLifecycle
-import com.pokerlanka.mixora.constants.DisableAnimationsKey
-import com.pokerlanka.mixora.utils.rememberPreference
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -120,13 +118,11 @@ fun GreetingFace(
     modifier: Modifier = Modifier,
 ) {
     val state = remember(sleepy) { FaceState(sleepy) }
-    val disableAnimations by rememberPreference(DisableAnimationsKey, defaultValue = false)
     var touches by remember { mutableIntStateOf(0) }
     val lifecycleOwner = LocalLifecycleOwner.current
 
     // A touch restarts the effect, which cancels whatever movement was under way.
-    LaunchedEffect(state, touches, disableAnimations, lifecycleOwner) {
-        if (disableAnimations) return@LaunchedEffect
+    LaunchedEffect(state, touches, lifecycleOwner) {
         lifecycleOwner.repeatOnLifecycle(Lifecycle.State.STARTED) {
             if (touches == 0) delay(500)
             state.laugh(strength = if (touches == 0) 0.6f else 1f)

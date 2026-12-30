@@ -14,32 +14,11 @@ import androidx.datastore.preferences.core.stringPreferencesKey
 import java.time.LocalDateTime
 import java.time.ZoneOffset
 
-val EnableLandscapeScalingKey = booleanPreferencesKey("enableLandscapeScaling")
 val DynamicThemeKey = booleanPreferencesKey("dynamicTheme")
 val SelectedThemeColorKey = intPreferencesKey("selectedThemeColor")
 val CustomThemeColorKey = stringPreferencesKey("customThemeColor")
 val DarkModeKey = stringPreferencesKey("darkMode")
 val PureBlackKey = booleanPreferencesKey("pureBlack")
-val DisableBlurKey = booleanPreferencesKey("disableBlur")
-val DisableAnimationsKey = booleanPreferencesKey("disableAnimations")
-
-val DensityScaleKey = floatPreferencesKey("density_scale_factor")
-
-enum class DensityScale(
-    val value: Float,
-    val label: String,
-) {
-    NATIVE(1.0f, "Native (100%)"),
-    SLIGHTLY_COMPACT(0.85f, "Slightly Compact (85%)"),
-    COMPACT(0.75f, "Compact (75%)"),
-    VERY_COMPACT(0.65f, "Very Compact (65%)"),
-    ULTRA_COMPACT(0.55f, "Ultra Compact (55%)"),
-    ;
-
-    companion object {
-        fun fromValue(value: Float): DensityScale = entries.find { it.value == value } ?: NATIVE
-    }
-}
 
 val SliderStyleKey = stringPreferencesKey("sliderStyle")
 val SwipeToRemoveSongKey = booleanPreferencesKey("SwipeToRemoveSong")
@@ -62,9 +41,6 @@ val EnableDuckDuckGoKey = booleanPreferencesKey("enableDuckDuckGo")
 val HideExplicitKey = booleanPreferencesKey("hideExplicit")
 val HideVideoSongsKey = booleanPreferencesKey("hideVideoSongs")
 val HideYoutubeShortsKey = booleanPreferencesKey("hideYoutubeShorts")
-val ShowArtistDescriptionKey = booleanPreferencesKey("showArtistDescription")
-val ShowArtistSubscriberCountKey = booleanPreferencesKey("showArtistSubscriberCount")
-val ShowMonthlyListenersKey = booleanPreferencesKey("showMonthlyListeners")
 val YtmSyncKey = booleanPreferencesKey("ytmSync")
 val CheckForUpdatesKey = booleanPreferencesKey("checkForUpdates")
 val LastUpdateCheckTimeKey = longPreferencesKey("lastUpdateCheckTime")
@@ -79,59 +55,33 @@ enum class AudioQuality {
     HIGH,
 }
 
-val AudioOffload = booleanPreferencesKey("enableOffload")
-val AudioTrackPlaybackParamsKey = booleanPreferencesKey("audioTrackPlaybackParams")
 
-val VarispeedKey = booleanPreferencesKey("varispeed")
 
 val PersistentQueueKey = booleanPreferencesKey("persistentQueue")
 val KeptRadioStationsKey = stringPreferencesKey("keptRadioStations")
-val PersistentShuffleAcrossQueuesKey = booleanPreferencesKey("persistentShuffleAcrossQueues")
-val RememberShuffleAndRepeatKey = booleanPreferencesKey("rememberShuffleAndRepeat")
 val ShuffleModeKey = booleanPreferencesKey("shuffleMode")
 val SkipSilenceKey = booleanPreferencesKey("skipSilence")
-val SkipSilenceInstantKey = booleanPreferencesKey("skipSilenceInstant")
 val AudioNormalizationKey = booleanPreferencesKey("audioNormalization")
 
-val LoudnessLevelKey = stringPreferencesKey("loudnessLevel")
+/** What YouTube measures its loudness against, and what songs are played at. */
+const val YOUTUBE_LOUDNESS_LUFS = -7f
+const val TARGET_LOUDNESS_LUFS = -14f
 
-enum class LoudnessLevel(
-    val targetLufs: Float
-) {
-    AGGRESSIVE(-7f),
-    LOUD(-11f),
-    BALANCED(-14f),
-    QUIET(-19f),
-}
-
-val AutoLoadMoreKey = booleanPreferencesKey("autoLoadMore")
-val AutoRadioQueueKey = booleanPreferencesKey("autoRadioQueue")
-val DisableLoadMoreWhenRepeatAllKey = booleanPreferencesKey("disableLoadMoreWhenRepeatAll")
+/** Keeps the music going past the last song: a radio for a single song, more of the list, and songs like it. */
+val EndlessMusicKey = booleanPreferencesKey("autoLoadMore")
 val AutoDownloadOnLikeKey = booleanPreferencesKey("autoDownloadOnLike")
-val SimilarContent = booleanPreferencesKey("similarContent")
 val AutoSkipNextOnErrorKey = booleanPreferencesKey("autoSkipNextOnError")
-val AutoplayKey = booleanPreferencesKey("autoplay")
-@Deprecated("Task clear always stops playback and dismisses notification by default")
-val ShufflePlaylistFirstKey = booleanPreferencesKey("shufflePlaylistFirst")
 val PreventDuplicateTracksInQueueKey = booleanPreferencesKey("preventDuplicateTracksInQueue")
 val CrossfadeEnabledKey = booleanPreferencesKey("crossfadeEnabled")
 val CrossfadeDurationKey = floatPreferencesKey("crossfadeDurationFloat")
 val CrossfadeGaplessKey = booleanPreferencesKey("crossfadeGapless")
 
-val MaxImageCacheSizeKey = intPreferencesKey("maxImageCacheSize")
+/** In MB. 0 turns the cache off, -1 is no limit. */
 val MaxSongCacheSizeKey = intPreferencesKey("maxSongCacheSize")
-val EnableSongCacheKey = booleanPreferencesKey("enableSongCache")
 
-val PauseListenHistoryKey = booleanPreferencesKey("pauseListenHistory")
-val PauseSearchHistoryKey = booleanPreferencesKey("pauseSearchHistory")
+/** Stops both the listen history and the search history. */
+val PauseHistoryKey = booleanPreferencesKey("pauseListenHistory")
 val IncognitoModeKey = booleanPreferencesKey("incognitoMode")
-
-// Stream sources — which innertube clients are used for stream resolution (Settings → Stream sources).
-val StreamSourceWebRemixKey = booleanPreferencesKey("streamSourceWebRemix")
-val StreamSourceTVHTML5Key = booleanPreferencesKey("streamSourceTVHTML5")
-val StreamSourceAndroidVRKey = booleanPreferencesKey("streamSourceAndroidVR")
-val StreamSourceVisionOSKey = booleanPreferencesKey("streamSourceVisionOS")
-val StreamSourceWebCreatorKey = booleanPreferencesKey("streamSourceWebCreator")
 
 // Google Cast
 val EnableGoogleCastKey = booleanPreferencesKey("enableGoogleCast")
@@ -328,18 +278,13 @@ enum class PlayerBackgroundStyle {
 }
 
 val TopSize = stringPreferencesKey("topSize")
-val HistoryDuration = floatPreferencesKey("historyDuration")
 
 val PlayerBackgroundStyleKey = stringPreferencesKey("playerBackgroundStyle")
 val LyricsTextPositionKey = stringPreferencesKey("lyricsTextPosition")
 val LyricsClickKey = booleanPreferencesKey("lyricsClick")
 val LyricsScrollKey = booleanPreferencesKey("lyricsScrollKey")
 
-
-
-
 val LyricsTextSizeKey = floatPreferencesKey("lyricsTextSize")
-val LyricsLineSpacingKey = floatPreferencesKey("lyricsLineSpacing")
 val LyricsBackgroundStyleKey = stringPreferencesKey("lyricsBackgroundStyle")
 
 /**
@@ -362,8 +307,6 @@ val RepeatModeKey = intPreferencesKey("repeatMode")
 
 val SearchSourceKey = stringPreferencesKey("searchSource")
 val SwipeThumbnailKey = booleanPreferencesKey("swipeThumbnail")
-val SwipeMiniPlayerKey = booleanPreferencesKey("swipeMiniPlayer")
-val SwipeSensitivityKey = floatPreferencesKey("swipeSensitivity")
 
 enum class SearchSource {
     LOCAL,
@@ -382,7 +325,6 @@ val DataSyncIdKey = stringPreferencesKey("dataSyncId")
 val AndroidAutoYouTubePlaylistsKey = booleanPreferencesKey("androidAutoYoutubePlaylists")
 val AndroidAutoSectionsOrderKey = stringPreferencesKey("androidAutoSectionsOrder")
 val AndroidAutoTargetPlaylistKey = stringPreferencesKey("androidAutoTargetPlaylist")
-val AndroidAutoSearchLocalLimitKey = intPreferencesKey("androidAutoSearchLocalLimit")
 val InnerTubeCookieKey = stringPreferencesKey("innerTubeCookie")
 val AccountNameKey = stringPreferencesKey("accountName")
 val AccountEmailKey = stringPreferencesKey("accountEmail")

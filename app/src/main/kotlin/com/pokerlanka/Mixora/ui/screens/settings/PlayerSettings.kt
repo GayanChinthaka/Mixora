@@ -6,908 +6,259 @@
 
 package com.pokerlanka.mixora.ui.screens.settings
 
-import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.WindowInsetsSides
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.only
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.windowInsetsPadding
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
-import androidx.compose.material3.Icon
 import androidx.compose.material3.Slider
-import androidx.compose.material3.SliderDefaults
-import androidx.compose.material3.Switch
-import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
-import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.unit.DpSize
-import androidx.compose.ui.unit.dp
 import androidx.navigation.NavController
-import com.pokerlanka.mixora.LocalPlayerAwareWindowInsets
+import com.pokerlanka.mixora.LocalPlayerConnection
 import com.pokerlanka.mixora.R
 import com.pokerlanka.mixora.constants.AudioNormalizationKey
-import com.pokerlanka.mixora.constants.AudioOffload
-import com.pokerlanka.mixora.constants.AudioTrackPlaybackParamsKey
 import com.pokerlanka.mixora.constants.AudioQuality
 import com.pokerlanka.mixora.constants.AudioQualityKey
-import com.pokerlanka.mixora.constants.AutoDownloadOnLikeKey
+import com.pokerlanka.mixora.constants.AutoSkipNextOnErrorKey
 import com.pokerlanka.mixora.constants.CrossfadeDurationKey
 import com.pokerlanka.mixora.constants.CrossfadeEnabledKey
 import com.pokerlanka.mixora.constants.CrossfadeGaplessKey
-import com.pokerlanka.mixora.constants.AutoLoadMoreKey
-import com.pokerlanka.mixora.constants.AutoRadioQueueKey
-import com.pokerlanka.mixora.constants.AutoSkipNextOnErrorKey
-import com.pokerlanka.mixora.constants.AutoplayKey
-import com.pokerlanka.mixora.constants.DisableLoadMoreWhenRepeatAllKey
 import com.pokerlanka.mixora.constants.EnableGoogleCastKey
-import com.pokerlanka.mixora.constants.HistoryDuration
+import com.pokerlanka.mixora.constants.EndlessMusicKey
 import com.pokerlanka.mixora.constants.KeepScreenOn
-import com.pokerlanka.mixora.constants.LoudnessLevel
-import com.pokerlanka.mixora.constants.LoudnessLevelKey
 import com.pokerlanka.mixora.constants.PauseOnMute
 import com.pokerlanka.mixora.constants.PersistentQueueKey
-import com.pokerlanka.mixora.constants.PersistentShuffleAcrossQueuesKey
 import com.pokerlanka.mixora.constants.PreventDuplicateTracksInQueueKey
-import com.pokerlanka.mixora.constants.RememberShuffleAndRepeatKey
 import com.pokerlanka.mixora.constants.ResumeOnBluetoothConnectKey
-import com.pokerlanka.mixora.constants.ShufflePlaylistFirstKey
-import com.pokerlanka.mixora.constants.SimilarContent
-import com.pokerlanka.mixora.constants.SkipSilenceInstantKey
 import com.pokerlanka.mixora.constants.SkipSilenceKey
-import com.pokerlanka.mixora.constants.VarispeedKey
-import com.pokerlanka.mixora.ui.component.DefaultDialog
+import com.pokerlanka.mixora.constants.SwipeThumbnailKey
+import com.pokerlanka.mixora.constants.SwipeToRemoveSongKey
 import com.pokerlanka.mixora.ui.component.EnumDialog
-import com.pokerlanka.mixora.ui.component.IconButton
 import com.pokerlanka.mixora.ui.component.Material3SettingsGroup
 import com.pokerlanka.mixora.ui.component.Material3SettingsItem
-import com.pokerlanka.mixora.ui.utils.backToMain
 import com.pokerlanka.mixora.utils.rememberEnumPreference
 import com.pokerlanka.mixora.utils.rememberPreference
 import kotlin.math.roundToInt
-import com.pokerlanka.mixora.ui.utils.getLoudnessLevelLabel
 
-@OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
+private const val MAX_CROSSFADE_SECONDS = 15
+
 @Composable
-fun PlayerSettings(
-    navController: NavController
-) {
-    val (audioQuality, onAudioQualityChange) = rememberEnumPreference(
-        AudioQualityKey,
-        defaultValue = AudioQuality.AUTO
-    )
-    val (crossfadeEnabled, onCrossfadeEnabledChange) = rememberPreference(
-        CrossfadeEnabledKey,
-        defaultValue = false
-    )
-    val (crossfadeDuration, onCrossfadeDurationChange) = rememberPreference(
-        CrossfadeDurationKey,
-        defaultValue = 5f
-    )
-    val (crossfadeGapless, onCrossfadeGaplessChange) = rememberPreference(
-        CrossfadeGaplessKey,
-        defaultValue = true
-    )
-    val (persistentQueue, onPersistentQueueChange) = rememberPreference(
-        PersistentQueueKey,
-        defaultValue = true
-    )
-    val (skipSilence, onSkipSilenceChange) = rememberPreference(
-        SkipSilenceKey,
-        defaultValue = false
-    )
-    val (skipSilenceInstant, onSkipSilenceInstantChange) = rememberPreference(
-        SkipSilenceInstantKey,
-        defaultValue = false
-    )
-    val (audioNormalization, onAudioNormalizationChange) = rememberPreference(
-        AudioNormalizationKey,
-        defaultValue = true
-    )
+fun PlayerSettings(navController: NavController) {
+    val playerConnection = LocalPlayerConnection.current
 
-    val (loudnessLevel, onLoudnessLevelChange) = rememberEnumPreference(
-        LoudnessLevelKey,
-        defaultValue = LoudnessLevel.BALANCED,
-    )
+    var audioQuality by rememberEnumPreference(AudioQualityKey, defaultValue = AudioQuality.AUTO)
+    var crossfadeEnabled by rememberPreference(CrossfadeEnabledKey, defaultValue = false)
+    var crossfadeDuration by rememberPreference(CrossfadeDurationKey, defaultValue = 5f)
+    var crossfadeGapless by rememberPreference(CrossfadeGaplessKey, defaultValue = true)
+    var skipSilence by rememberPreference(SkipSilenceKey, defaultValue = false)
+    var audioNormalization by rememberPreference(AudioNormalizationKey, defaultValue = true)
+    var endlessMusic by rememberPreference(EndlessMusicKey, defaultValue = true)
+    var persistentQueue by rememberPreference(PersistentQueueKey, defaultValue = true)
+    var preventDuplicates by rememberPreference(PreventDuplicateTracksInQueueKey, defaultValue = false)
+    var autoSkipOnError by rememberPreference(AutoSkipNextOnErrorKey, defaultValue = false)
+    var swipeToChangeSong by rememberPreference(SwipeThumbnailKey, defaultValue = true)
+    var swipeToRemoveSong by rememberPreference(SwipeToRemoveSongKey, defaultValue = true)
+    var pauseOnMute by rememberPreference(PauseOnMute, defaultValue = false)
+    var resumeOnBluetooth by rememberPreference(ResumeOnBluetoothConnectKey, defaultValue = false)
+    var keepScreenOn by rememberPreference(KeepScreenOn, defaultValue = false)
+    var googleCast by rememberPreference(EnableGoogleCastKey, defaultValue = true)
 
-    val (audioOffload, onAudioOffloadChange) = rememberPreference(
-        key = AudioOffload,
-        defaultValue = false
-    )
-
-    val (audioTrackPlaybackParams, onAudioTrackPlaybackParamsChange) = rememberPreference(
-        key = AudioTrackPlaybackParamsKey,
-        defaultValue = true
-    )
-
-    val (varispeed, onVarispeedChange) = rememberPreference(
-        key = VarispeedKey,
-        defaultValue = false
-    )
-
-    val (enableGoogleCast, onEnableGoogleCastChange) = rememberPreference(
-        key = EnableGoogleCastKey,
-        defaultValue = true
-    )
-
-    val (autoLoadMore, onAutoLoadMoreChange) = rememberPreference(
-        AutoLoadMoreKey,
-        defaultValue = true
-    )
-    val (autoRadioQueue, onAutoRadioQueueChange) = rememberPreference(
-        AutoRadioQueueKey,
-        defaultValue = true
-    )
-    val (disableLoadMoreWhenRepeatAll, onDisableLoadMoreWhenRepeatAllChange) = rememberPreference(
-        DisableLoadMoreWhenRepeatAllKey,
-        defaultValue = false
-    )
-    val (autoDownloadOnLike, onAutoDownloadOnLikeChange) = rememberPreference(
-        AutoDownloadOnLikeKey,
-        defaultValue = false
-    )
-    val (similarContentEnabled, similarContentEnabledChange) = rememberPreference(
-        key = SimilarContent,
-        defaultValue = true
-    )
-    val (autoSkipNextOnError, onAutoSkipNextOnErrorChange) = rememberPreference(
-        AutoSkipNextOnErrorKey,
-        defaultValue = false
-    )
-    val (autoplay, onAutoplayChange) = rememberPreference(
-        AutoplayKey,
-        defaultValue = true
-    )
-    val (persistentShuffleAcrossQueues, onPersistentShuffleAcrossQueuesChange) = rememberPreference(
-        PersistentShuffleAcrossQueuesKey,
-        defaultValue = false
-    )
-    val (rememberShuffleAndRepeat, onRememberShuffleAndRepeatChange) = rememberPreference(
-        RememberShuffleAndRepeatKey,
-        defaultValue = true
-    )
-    val (shufflePlaylistFirst, onShufflePlaylistFirstChange) = rememberPreference(
-        ShufflePlaylistFirstKey,
-        defaultValue = false
-    )
-    val (preventDuplicateTracksInQueue, onPreventDuplicateTracksInQueueChange) = rememberPreference(
-        PreventDuplicateTracksInQueueKey,
-        defaultValue = false
-    )
-    val (pauseOnMute, onPauseOnMuteChange) = rememberPreference(
-        PauseOnMute,
-        defaultValue = false
-    )
-    val (resumeOnBluetoothConnect, onResumeOnBluetoothConnectChange) = rememberPreference(
-        ResumeOnBluetoothConnectKey,
-        defaultValue = false
-    )
-    val (keepScreenOn, onKeepScreenOnChange) = rememberPreference(
-        KeepScreenOn,
-        defaultValue = false
-    )
-    val (historyDuration, onHistoryDurationChange) = rememberPreference(
-        HistoryDuration,
-        defaultValue = 30f
-    )
-
-    var showAudioQualityDialog by remember {
-        mutableStateOf(false)
-    }
-
-    var showLoudnessLevelDialog by remember {
-        mutableStateOf(false)
-    }
-
+    var showAudioQualityDialog by remember { mutableStateOf(false) }
     if (showAudioQualityDialog) {
         EnumDialog(
             onDismiss = { showAudioQualityDialog = false },
             onSelect = {
-                onAudioQualityChange(it)
+                audioQuality = it
                 showAudioQualityDialog = false
             },
             title = stringResource(R.string.audio_quality),
             current = audioQuality,
-            values = AudioQuality.values().toList(),
-            valueText = {
-                when (it) {
-                    AudioQuality.AUTO -> stringResource(R.string.audio_quality_auto)
-                    AudioQuality.HIGH -> stringResource(R.string.audio_quality_high)
-                    AudioQuality.LOW -> stringResource(R.string.audio_quality_low)
-                }
-            }
+            values = AudioQuality.entries,
+            valueText = { it.label() },
         )
     }
 
-    if (showLoudnessLevelDialog) {
-        EnumDialog(
-            onDismiss = { showLoudnessLevelDialog = false },
-            onSelect = {
-                onLoudnessLevelChange(it)
-                showLoudnessLevelDialog = false
-            },
-            title = stringResource(R.string.loudness_level),
-            current = loudnessLevel,
-            values = LoudnessLevel.values().toList(),
-            valueText = { getLoudnessLevelLabel(it) }
-        )
-    }
-
-    Column(
-        Modifier
-            .windowInsetsPadding(
-                LocalPlayerAwareWindowInsets.current.only(
-                    WindowInsetsSides.Horizontal + WindowInsetsSides.Bottom
-                )
-            )
-            .verticalScroll(rememberScrollState())
-            .padding(horizontal = 16.dp)
-    ) {
-        Spacer(
-            Modifier.windowInsetsPadding(
-                LocalPlayerAwareWindowInsets.current.only(
-                    WindowInsetsSides.Top
-                )
-            )
-        )
-
+    SettingsPage(stringResource(R.string.player_and_audio), navController) {
         Material3SettingsGroup(
-            title = stringResource(R.string.player),
-            items = buildList {
-                add(Material3SettingsItem(
-                    icon = painterResource(R.drawable.graphic_eq),
-                    title = { Text(stringResource(R.string.audio_quality)) },
-                    description = {
-                        Text(
-                            when (audioQuality) {
-                                AudioQuality.AUTO -> stringResource(R.string.audio_quality_auto)
-                                AudioQuality.HIGH -> stringResource(R.string.audio_quality_high)
-                                AudioQuality.LOW -> stringResource(R.string.audio_quality_low)
-                            }
-                        )
-                    },
-                    onClick = { showAudioQualityDialog = true }
-                ))
-                add(Material3SettingsItem(
-                    icon = painterResource(R.drawable.linear_scale),
-                    title = { Text(stringResource(R.string.crossfade)) },
-                    description = { Text(stringResource(R.string.crossfade_desc)) },
-                    trailingContent = {
-                        Switch(
-                            checked = crossfadeEnabled,
-                            onCheckedChange = onCrossfadeEnabledChange,
-                            thumbContent = {
-                                Icon(
-                                    painter = painterResource(
-                                        id = if (crossfadeEnabled) R.drawable.check else R.drawable.close
-                                    ),
-                                    contentDescription = null,
-                                    modifier = Modifier.size(SwitchDefaults.IconSize)
-                                )
-                            }
-                        )
-                    },
-                    onClick = { onCrossfadeEnabledChange(!crossfadeEnabled) }
-                ))
-                if (crossfadeEnabled) {
-                    add(Material3SettingsItem(
-                        icon = painterResource(R.drawable.timer),
-                        title = { Text(stringResource(R.string.crossfade_duration)) },
-                        description = {
-                            Column {
-                                Text(pluralStringResource(R.plurals.seconds, crossfadeDuration.toInt(), crossfadeDuration.toInt()))
-                                val crossfadeSliderInteractionSource = remember { MutableInteractionSource() }
-                                Slider(
-                                    value = crossfadeDuration,
-                                    onValueChange = onCrossfadeDurationChange,
-                                    valueRange = 1f..15f,
-                                    steps = 14,
-                                    modifier = Modifier.fillMaxWidth(),
-                                    interactionSource = crossfadeSliderInteractionSource,
-                                    thumb = {
-                                        SliderDefaults.Thumb(
-                                            interactionSource = crossfadeSliderInteractionSource,
-                                            isVertical = false,
-                                            thumbSize = DpSize(4.dp, 20.dp)
-                                        )
-                                    },
-                                    track = { sliderState ->
-                                        SliderDefaults.Track(
-                                            sliderState = sliderState,
-                                            modifier = Modifier.height(6.dp),
-                                            thumbTrackGapSize = 3.dp,
-                                            trackCornerSize = 3.dp
-                                        )
-                                    }
-                                )
-                            }
-                        }
-                    ))
-                    add(Material3SettingsItem(
-                        icon = painterResource(R.drawable.album),
-                        title = { Text(stringResource(R.string.crossfade_gapless)) },
-                        description = { Text(stringResource(R.string.crossfade_gapless_desc)) },
-                        trailingContent = {
-                            Switch(
+            title = stringResource(R.string.settings_sound),
+            items =
+                buildList {
+                    add(
+                        linkItem(
+                            icon = R.drawable.graphic_eq,
+                            title = stringResource(R.string.audio_quality),
+                            description = audioQuality.label(),
+                            onClick = { showAudioQualityDialog = true },
+                        ),
+                    )
+                    add(
+                        crossfadeItem(
+                            seconds = if (crossfadeEnabled) crossfadeDuration.roundToInt() else 0,
+                            onChange = { seconds ->
+                                crossfadeEnabled = seconds > 0
+                                if (seconds > 0) crossfadeDuration = seconds.toFloat()
+                            },
+                        ),
+                    )
+                    if (crossfadeEnabled) {
+                        add(
+                            switchItem(
+                                icon = R.drawable.album,
+                                title = stringResource(R.string.crossfade_gapless),
+                                description = stringResource(R.string.crossfade_gapless_desc),
                                 checked = crossfadeGapless,
-                                onCheckedChange = onCrossfadeGaplessChange,
-                                thumbContent = {
-                                    Icon(
-                                        painter = painterResource(
-                                            id = if (crossfadeGapless) R.drawable.check else R.drawable.close
-                                        ),
-                                        contentDescription = null,
-                                        modifier = Modifier.size(SwitchDefaults.IconSize)
-                                    )
-                                }
-                            )
-                        },
-                        onClick = { onCrossfadeGaplessChange(!crossfadeGapless) }
-                    ))
-                }
-                add(Material3SettingsItem(
-                    icon = painterResource(R.drawable.history),
-                    title = { Text(stringResource(R.string.history_duration)) },
-                    description = {
-                        Column {
-                            Text(stringResource(R.string.history_duration_desc))
-                            Spacer(modifier = Modifier.height(4.dp))
-                            Text(pluralStringResource(R.plurals.seconds, historyDuration.roundToInt(), historyDuration.roundToInt()))
-                            val historySliderInteractionSource = remember { MutableInteractionSource() }
-                            Slider(
-                                value = historyDuration,
-                                onValueChange = onHistoryDurationChange,
-                                valueRange = 1f..100f,
-                                modifier = Modifier.fillMaxWidth(),
-                                interactionSource = historySliderInteractionSource,
-                                thumb = {
-                                    SliderDefaults.Thumb(
-                                        interactionSource = historySliderInteractionSource,
-                                        isVertical = false,
-                                        thumbSize = DpSize(4.dp, 20.dp)
-                                    )
-                                },
-                                track = { sliderState ->
-                                    SliderDefaults.Track(
-                                        sliderState = sliderState,
-                                        modifier = Modifier.height(6.dp),
-                                        thumbTrackGapSize = 3.dp,
-                                        trackCornerSize = 3.dp
-                                    )
-                                }
-                            )
-                        }
+                                onCheckedChange = { crossfadeGapless = it },
+                            ),
+                        )
                     }
-                ))
-                add(Material3SettingsItem(
-                    icon = painterResource(R.drawable.fast_forward),
-                    title = { Text(stringResource(R.string.skip_silence)) },
-                    description = { Text(stringResource(R.string.skip_silence_desc)) },
-                    trailingContent = {
-                        Switch(
+                    add(
+                        switchItem(
+                            icon = R.drawable.fast_forward,
+                            title = stringResource(R.string.skip_silence),
+                            description = stringResource(R.string.skip_silence_desc),
                             checked = skipSilence,
-                            onCheckedChange = onSkipSilenceChange,
-                            thumbContent = {
-                                Icon(
-                                    painter = painterResource(
-                                        id = if (skipSilence) R.drawable.check else R.drawable.close
-                                    ),
-                                    contentDescription = null,
-                                    modifier = Modifier.size(SwitchDefaults.IconSize)
-                                )
-                            }
-                        )
-                    },
-                    onClick = { onSkipSilenceChange(!skipSilence) }
-                ))
-                add(Material3SettingsItem(
-                    icon = painterResource(R.drawable.skip_next),
-                    title = { Text(stringResource(R.string.skip_silence_instant)) },
-                    description = { Text(stringResource(R.string.skip_silence_instant_desc)) },
-                    trailingContent = {
-                        Switch(
-                            checked = skipSilenceInstant,
-                            onCheckedChange = { onSkipSilenceInstantChange(it) },
-                            enabled = skipSilence,
-                            thumbContent = {
-                                Icon(
-                                    painter = painterResource(
-                                        id = if (skipSilenceInstant) R.drawable.check else R.drawable.close
-                                    ),
-                                    contentDescription = null,
-                                    modifier = Modifier.size(SwitchDefaults.IconSize)
-                                )
-                            }
-                        )
-                    },
-                    onClick = { if (skipSilence) onSkipSilenceInstantChange(!skipSilenceInstant) }
-                ))
-                add(Material3SettingsItem(
-                    icon = painterResource(R.drawable.volume_up),
-                    title = { Text(stringResource(R.string.audio_normalization)) },
-                    trailingContent = {
-                        Switch(
+                            onCheckedChange = { skipSilence = it },
+                        ),
+                    )
+                    add(
+                        switchItem(
+                            icon = R.drawable.volume_up,
+                            title = stringResource(R.string.audio_normalization),
                             checked = audioNormalization,
-                            onCheckedChange = onAudioNormalizationChange,
-                            thumbContent = {
-                                Icon(
-                                    painter = painterResource(
-                                        id = if (audioNormalization) R.drawable.check else R.drawable.close
-                                    ),
-                                    contentDescription = null,
-                                    modifier = Modifier.size(SwitchDefaults.IconSize)
-                                )
-                            }
-                        )
-                    },
-                    onClick = { onAudioNormalizationChange(!audioNormalization) }
-                ))
-                if (audioNormalization) {
-                    add(Material3SettingsItem(
-                        icon = painterResource(R.drawable.volume_up),
-                        title = { Text(stringResource(R.string.loudness_level)) },
-                        description = {
-                            Text(getLoudnessLevelLabel(loudnessLevel))
-                        },
-                        onClick = { showLoudnessLevelDialog = true }
-                    ))
-                }
-                add(Material3SettingsItem(
-                    icon = painterResource(R.drawable.graphic_eq),
-                    title = { Text(stringResource(R.string.audio_offload)) },
-                    description = {
-                        Text(
-                            if (crossfadeEnabled) stringResource(R.string.audio_offload_disabled_by_crossfade)
-                            else stringResource(R.string.audio_offload_description)
-                        )
-                    },
-                    trailingContent = {
-                        Switch(
-                            checked = if (crossfadeEnabled) false else audioOffload,
-                            onCheckedChange = onAudioOffloadChange,
-                            enabled = !crossfadeEnabled,
-                            thumbContent = {
-                                Icon(
-                                    painter = painterResource(
-                                        id = if (!crossfadeEnabled && audioOffload) R.drawable.check else R.drawable.close
-                                    ),
-                                    contentDescription = null,
-                                    modifier = Modifier.size(SwitchDefaults.IconSize)
-                                )
-                            }
-                        )
-                    },
-                    onClick = { if (!crossfadeEnabled) onAudioOffloadChange(!audioOffload) }
-                ))
-                add(Material3SettingsItem(
-                    icon = painterResource(R.drawable.graphic_eq),
-                    title = { Text(stringResource(R.string.varispeed)) },
-                    description = {
-                        Text(
-                            stringResource(R.string.varispeed_description)
-                        )
-                    },
-                    trailingContent = {
-                        Switch(
-                            checked = varispeed,
-                            onCheckedChange = onVarispeedChange,
-                            thumbContent = {
-                                Icon(
-                                    painter = painterResource(
-                                        id = if (varispeed) R.drawable.check else R.drawable.close
-                                    ),
-                                    contentDescription = null,
-                                    modifier = Modifier.size(SwitchDefaults.IconSize)
-                                )
-                            }
-                        )
-                    },
-                    onClick = { onVarispeedChange(!varispeed) }
-                ))
-                add(Material3SettingsItem(
-                    icon = painterResource(R.drawable.speed),
-                    title = { Text(stringResource(R.string.audio_track_playback_params)) },
-                    description = {
-                        Text(stringResource(R.string.audio_track_playback_params_description))
-                    },
-                    trailingContent = {
-                        Switch(
-                            checked = audioTrackPlaybackParams,
-                            onCheckedChange = onAudioTrackPlaybackParamsChange,
-                            thumbContent = {
-                                Icon(
-                                    painter = painterResource(
-                                        id = if (audioTrackPlaybackParams) R.drawable.check else R.drawable.close
-                                    ),
-                                    contentDescription = null,
-                                    modifier = Modifier.size(SwitchDefaults.IconSize)
-                                )
-                            }
-                        )
-                    },
-                    onClick = { onAudioTrackPlaybackParamsChange(!audioTrackPlaybackParams) }
-                ))
-                add(Material3SettingsItem(
-                    icon = painterResource(R.drawable.cast),
-                    title = { Text(stringResource(R.string.google_cast)) },
-                    description = { Text(stringResource(R.string.google_cast_description)) },
-                    trailingContent = {
-                        Switch(
-                            checked = enableGoogleCast,
-                            onCheckedChange = onEnableGoogleCastChange,
-                            thumbContent = {
-                                Icon(
-                                    painter = painterResource(
-                                        id = if (enableGoogleCast) R.drawable.check else R.drawable.close
-                                    ),
-                                    contentDescription = null,
-                                    modifier = Modifier.size(SwitchDefaults.IconSize)
-                                )
-                            }
-                        )
-                    },
-                    onClick = { onEnableGoogleCastChange(!enableGoogleCast) }
-                ))
-            }
+                            onCheckedChange = { audioNormalization = it },
+                        ),
+                    )
+                },
         )
-
-        Spacer(modifier = Modifier.height(27.dp))
 
         Material3SettingsGroup(
             title = stringResource(R.string.queue),
-            items = listOf(
-                Material3SettingsItem(
-                    icon = painterResource(R.drawable.queue_music),
-                    title = { Text(stringResource(R.string.persistent_queue)) },
-                    description = { Text(stringResource(R.string.persistent_queue_desc)) },
-                    trailingContent = {
-                        Switch(
-                            checked = persistentQueue,
-                            onCheckedChange = onPersistentQueueChange,
-                            thumbContent = {
-                                Icon(
-                                    painter = painterResource(
-                                        id = if (persistentQueue) R.drawable.check else R.drawable.close
-                                    ),
-                                    contentDescription = null,
-                                    modifier = Modifier.size(SwitchDefaults.IconSize)
-                                )
-                            }
-                        )
-                    },
-                    onClick = { onPersistentQueueChange(!persistentQueue) }
+            items =
+                listOf(
+                    switchItem(
+                        icon = R.drawable.all_inclusive,
+                        title = stringResource(R.string.endless_music),
+                        description = stringResource(R.string.endless_music_desc),
+                        checked = endlessMusic,
+                        onCheckedChange = {
+                            endlessMusic = it
+                            if (!it) playerConnection?.service?.clearAutomix()
+                        },
+                    ),
+                    switchItem(
+                        icon = R.drawable.queue_music,
+                        title = stringResource(R.string.persistent_queue),
+                        description = stringResource(R.string.persistent_queue_desc),
+                        checked = persistentQueue,
+                        onCheckedChange = { persistentQueue = it },
+                    ),
+                    switchItem(
+                        icon = R.drawable.queue_music,
+                        title = stringResource(R.string.prevent_duplicate_tracks_in_queue),
+                        description = stringResource(R.string.prevent_duplicate_tracks_in_queue_desc),
+                        checked = preventDuplicates,
+                        onCheckedChange = { preventDuplicates = it },
+                    ),
+                    switchItem(
+                        icon = R.drawable.skip_next,
+                        title = stringResource(R.string.auto_skip_next_on_error),
+                        description = stringResource(R.string.auto_skip_next_on_error_desc),
+                        checked = autoSkipOnError,
+                        onCheckedChange = { autoSkipOnError = it },
+                    ),
                 ),
-                Material3SettingsItem(
-                    icon = painterResource(R.drawable.playlist_add),
-                    title = { Text(stringResource(R.string.auto_load_more)) },
-                    description = { Text(stringResource(R.string.auto_load_more_desc)) },
-                    trailingContent = {
-                        Switch(
-                            checked = autoLoadMore,
-                            onCheckedChange = onAutoLoadMoreChange,
-                            thumbContent = {
-                                Icon(
-                                    painter = painterResource(
-                                        id = if (autoLoadMore) R.drawable.check else R.drawable.close
-                                    ),
-                                    contentDescription = null,
-                                    modifier = Modifier.size(SwitchDefaults.IconSize)
-                                )
-                            }
-                        )
-                    },
-                    onClick = { onAutoLoadMoreChange(!autoLoadMore) }
-                ),
-                Material3SettingsItem(
-                    icon = painterResource(R.drawable.radio),
-                    title = { Text(stringResource(R.string.auto_radio_queue)) },
-                    description = { Text(stringResource(R.string.auto_radio_queue_desc)) },
-                    trailingContent = {
-                        Switch(
-                            checked = autoRadioQueue,
-                            onCheckedChange = onAutoRadioQueueChange,
-                            thumbContent = {
-                                Icon(
-                                    painter = painterResource(
-                                        id = if (autoRadioQueue) R.drawable.check else R.drawable.close
-                                    ),
-                                    contentDescription = null,
-                                    modifier = Modifier.size(SwitchDefaults.IconSize)
-                                )
-                            }
-                        )
-                    },
-                    onClick = { onAutoRadioQueueChange(!autoRadioQueue) }
-                ),
-                Material3SettingsItem(
-                    icon = painterResource(R.drawable.skip_next),
-                    title = { Text(stringResource(R.string.autoplay)) },
-                    description = { Text(stringResource(R.string.autoplay_desc)) },
-                    trailingContent = {
-                        Switch(
-                            checked = autoplay,
-                            onCheckedChange = onAutoplayChange,
-                            thumbContent = {
-                                Icon(
-                                    painter = painterResource(
-                                        id = if (autoplay) R.drawable.check else R.drawable.close
-                                    ),
-                                    contentDescription = null,
-                                    modifier = Modifier.size(SwitchDefaults.IconSize)
-                                )
-                            }
-                        )
-                    },
-                    onClick = { onAutoplayChange(!autoplay) }
-                ),
-                Material3SettingsItem(
-                    icon = painterResource(R.drawable.repeat),
-                    title = { Text(stringResource(R.string.disable_load_more_when_repeat_all)) },
-                    description = { Text(stringResource(R.string.disable_load_more_when_repeat_all_desc)) },
-                    trailingContent = {
-                        Switch(
-                            checked = disableLoadMoreWhenRepeatAll,
-                            onCheckedChange = onDisableLoadMoreWhenRepeatAllChange,
-                            thumbContent = {
-                                Icon(
-                                    painter = painterResource(
-                                        id = if (disableLoadMoreWhenRepeatAll) R.drawable.check else R.drawable.close
-                                    ),
-                                    contentDescription = null,
-                                    modifier = Modifier.size(SwitchDefaults.IconSize)
-                                )
-                            }
-                        )
-                    },
-                    onClick = { onDisableLoadMoreWhenRepeatAllChange(!disableLoadMoreWhenRepeatAll) }
-                ),
-                Material3SettingsItem(
-                    icon = painterResource(R.drawable.download),
-                    title = { Text(stringResource(R.string.auto_download_on_like)) },
-                    description = { Text(stringResource(R.string.auto_download_on_like_desc)) },
-                    trailingContent = {
-                        Switch(
-                            checked = autoDownloadOnLike,
-                            onCheckedChange = onAutoDownloadOnLikeChange,
-                            thumbContent = {
-                                Icon(
-                                    painter = painterResource(
-                                        id = if (autoDownloadOnLike) R.drawable.check else R.drawable.close
-                                    ),
-                                    contentDescription = null,
-                                    modifier = Modifier.size(SwitchDefaults.IconSize)
-                                )
-                            }
-                        )
-                    },
-                    onClick = { onAutoDownloadOnLikeChange(!autoDownloadOnLike) }
-                ),
-                Material3SettingsItem(
-                    icon = painterResource(R.drawable.similar),
-                    title = { Text(stringResource(R.string.enable_similar_content)) },
-                    description = { Text(stringResource(R.string.similar_content_desc)) },
-                    trailingContent = {
-                        Switch(
-                            checked = similarContentEnabled,
-                            onCheckedChange = similarContentEnabledChange,
-                            thumbContent = {
-                                Icon(
-                                    painter = painterResource(
-                                        id = if (similarContentEnabled) R.drawable.check else R.drawable.close
-                                    ),
-                                    contentDescription = null,
-                                    modifier = Modifier.size(SwitchDefaults.IconSize)
-                                )
-                            }
-                        )
-                    },
-                    onClick = { similarContentEnabledChange(!similarContentEnabled) }
-                ),
-                Material3SettingsItem(
-                    icon = painterResource(R.drawable.shuffle),
-                    title = { Text(stringResource(R.string.persistent_shuffle_title)) },
-                    description = { Text(stringResource(R.string.persistent_shuffle_desc)) },
-                    trailingContent = {
-                        Switch(
-                            checked = persistentShuffleAcrossQueues,
-                            onCheckedChange = onPersistentShuffleAcrossQueuesChange,
-                            thumbContent = {
-                                Icon(
-                                    painter = painterResource(
-                                        id = if (persistentShuffleAcrossQueues) R.drawable.check else R.drawable.close
-                                    ),
-                                    contentDescription = null,
-                                    modifier = Modifier.size(SwitchDefaults.IconSize)
-                                )
-                            }
-                        )
-                    },
-                    onClick = { onPersistentShuffleAcrossQueuesChange(!persistentShuffleAcrossQueues) }
-                ),
-                Material3SettingsItem(
-                    icon = painterResource(R.drawable.shuffle),
-                    title = { Text(stringResource(R.string.remember_shuffle_and_repeat)) },
-                    description = { Text(stringResource(R.string.remember_shuffle_and_repeat_desc)) },
-                    trailingContent = {
-                        Switch(
-                            checked = rememberShuffleAndRepeat,
-                            onCheckedChange = onRememberShuffleAndRepeatChange,
-                            thumbContent = {
-                                Icon(
-                                    painter = painterResource(
-                                        id = if (rememberShuffleAndRepeat) R.drawable.check else R.drawable.close
-                                    ),
-                                    contentDescription = null,
-                                    modifier = Modifier.size(SwitchDefaults.IconSize)
-                                )
-                            }
-                        )
-                    },
-                    onClick = { onRememberShuffleAndRepeatChange(!rememberShuffleAndRepeat) }
-                ),
-                Material3SettingsItem(
-                    icon = painterResource(R.drawable.shuffle),
-                    title = { Text(stringResource(R.string.shuffle_playlist_first)) },
-                    description = { Text(stringResource(R.string.shuffle_playlist_first_desc)) },
-                    trailingContent = {
-                        Switch(
-                            checked = shufflePlaylistFirst,
-                            onCheckedChange = onShufflePlaylistFirstChange,
-                            thumbContent = {
-                                Icon(
-                                    painter = painterResource(
-                                        id = if (shufflePlaylistFirst) R.drawable.check else R.drawable.close
-                                    ),
-                                    contentDescription = null,
-                                    modifier = Modifier.size(SwitchDefaults.IconSize)
-                                )
-                            }
-                        )
-                    },
-                    onClick = { onShufflePlaylistFirstChange(!shufflePlaylistFirst) }
-                ),
-                Material3SettingsItem(
-                    icon = painterResource(R.drawable.queue_music),
-                    title = { Text(stringResource(R.string.prevent_duplicate_tracks_in_queue)) },
-                    description = { Text(stringResource(R.string.prevent_duplicate_tracks_in_queue_desc)) },
-                    trailingContent = {
-                        Switch(
-                            checked = preventDuplicateTracksInQueue,
-                            onCheckedChange = onPreventDuplicateTracksInQueueChange,
-                            thumbContent = {
-                                Icon(
-                                    painter = painterResource(
-                                        id = if (preventDuplicateTracksInQueue) R.drawable.check else R.drawable.close
-                                    ),
-                                    contentDescription = null,
-                                    modifier = Modifier.size(SwitchDefaults.IconSize)
-                                )
-                            }
-                        )
-                    },
-                    onClick = { onPreventDuplicateTracksInQueueChange(!preventDuplicateTracksInQueue) }
-                ),
-                Material3SettingsItem(
-                    icon = painterResource(R.drawable.skip_next),
-                    title = { Text(stringResource(R.string.auto_skip_next_on_error)) },
-                    description = { Text(stringResource(R.string.auto_skip_next_on_error_desc)) },
-                    trailingContent = {
-                        Switch(
-                            checked = autoSkipNextOnError,
-                            onCheckedChange = onAutoSkipNextOnErrorChange,
-                            thumbContent = {
-                                Icon(
-                                    painter = painterResource(
-                                        id = if (autoSkipNextOnError) R.drawable.check else R.drawable.close
-                                    ),
-                                    contentDescription = null,
-                                    modifier = Modifier.size(SwitchDefaults.IconSize)
-                                )
-                            }
-                        )
-                    },
-                    onClick = { onAutoSkipNextOnErrorChange(!autoSkipNextOnError) }
-                )
-            )
         )
 
-        Spacer(modifier = Modifier.height(27.dp))
+        Material3SettingsGroup(
+            title = stringResource(R.string.gestures),
+            items =
+                listOf(
+                    switchItem(
+                        icon = R.drawable.swipe,
+                        title = stringResource(R.string.swipe_to_change_song),
+                        description = stringResource(R.string.swipe_to_change_song_desc),
+                        checked = swipeToChangeSong,
+                        onCheckedChange = { swipeToChangeSong = it },
+                    ),
+                    switchItem(
+                        icon = R.drawable.swipe,
+                        title = stringResource(R.string.swipe_song_to_remove),
+                        checked = swipeToRemoveSong,
+                        onCheckedChange = { swipeToRemoveSong = it },
+                    ),
+                ),
+        )
 
         Material3SettingsGroup(
             title = stringResource(R.string.misc),
-            items = listOf(
-                Material3SettingsItem(
-                    icon = painterResource(R.drawable.volume_off_pause),
-                    title = { Text(stringResource(R.string.pause_music_when_media_is_muted)) },
-                    trailingContent = {
-                        Switch(
-                            checked = pauseOnMute,
-                            onCheckedChange = onPauseOnMuteChange,
-                            thumbContent = {
-                                Icon(
-                                    painter = painterResource(
-                                        id = if (pauseOnMute) R.drawable.check else R.drawable.close
-                                    ),
-                                    contentDescription = null,
-                                    modifier = Modifier.size(SwitchDefaults.IconSize)
-                                )
-                            }
-                        )
-                    },
-                    onClick = { onPauseOnMuteChange(!pauseOnMute) }
+            items =
+                listOf(
+                    switchItem(
+                        icon = R.drawable.volume_off_pause,
+                        title = stringResource(R.string.pause_music_when_media_is_muted),
+                        checked = pauseOnMute,
+                        onCheckedChange = { pauseOnMute = it },
+                    ),
+                    switchItem(
+                        icon = R.drawable.bluetooth,
+                        title = stringResource(R.string.resume_on_bluetooth_connect),
+                        checked = resumeOnBluetooth,
+                        onCheckedChange = { resumeOnBluetooth = it },
+                    ),
+                    switchItem(
+                        icon = R.drawable.screenshot,
+                        title = stringResource(R.string.keep_screen_on_when_player_is_expanded),
+                        checked = keepScreenOn,
+                        onCheckedChange = { keepScreenOn = it },
+                    ),
+                    switchItem(
+                        icon = R.drawable.cast,
+                        title = stringResource(R.string.google_cast),
+                        description = stringResource(R.string.google_cast_description),
+                        checked = googleCast,
+                        onCheckedChange = { googleCast = it },
+                    ),
                 ),
-                Material3SettingsItem(
-                    icon = painterResource(R.drawable.bluetooth),
-                    title = { Text(stringResource(R.string.resume_on_bluetooth_connect)) },
-                    trailingContent = {
-                        Switch(
-                            checked = resumeOnBluetoothConnect,
-                            onCheckedChange = onResumeOnBluetoothConnectChange,
-                            thumbContent = {
-                                Icon(
-                                    painter = painterResource(
-                                        id = if (resumeOnBluetoothConnect) R.drawable.check else R.drawable.close
-                                    ),
-                                    contentDescription = null,
-                                    modifier = Modifier.size(SwitchDefaults.IconSize)
-                                )
-                            }
-                        )
-                    },
-                    onClick = { onResumeOnBluetoothConnectChange(!resumeOnBluetoothConnect) }
-                ),
-                Material3SettingsItem(
-                    icon = painterResource(R.drawable.screenshot),
-                    title = { Text(stringResource(R.string.keep_screen_on_when_player_is_expanded)) },
-                    trailingContent = {
-                        Switch(
-                            checked = keepScreenOn,
-                            onCheckedChange = onKeepScreenOnChange,
-                            thumbContent = {
-                                Icon(
-                                    painter = painterResource(
-                                        id = if (keepScreenOn) R.drawable.check else R.drawable.close
-                                    ),
-                                    contentDescription = null,
-                                    modifier = Modifier.size(SwitchDefaults.IconSize)
-                                )
-                            }
-                        )
-                    },
-                    onClick = { onKeepScreenOnChange(!keepScreenOn) }
-                )
-            )
         )
-        Spacer(modifier = Modifier.height(16.dp))
     }
-
-    TopAppBar(
-        title = { Text(stringResource(R.string.player_and_audio)) },
-        navigationIcon = {
-            IconButton(
-                onClick = navController::navigateUp,
-                onLongClick = navController::backToMain
-            ) {
-                Icon(
-                    painterResource(R.drawable.arrow_back),
-                    contentDescription = null
-                )
-            }
-        }
-    )
 }
+
+@Composable
+private fun AudioQuality.label() =
+    stringResource(
+        when (this) {
+            AudioQuality.AUTO -> R.string.audio_quality_auto
+            AudioQuality.HIGH -> R.string.audio_quality_high
+            AudioQuality.LOW -> R.string.audio_quality_low
+        },
+    )
+
+/** One slider for the switch and the length: 0 is off. */
+@Composable
+private fun crossfadeItem(
+    seconds: Int,
+    onChange: (Int) -> Unit,
+) = Material3SettingsItem(
+    icon = painterResource(R.drawable.linear_scale),
+    title = { Text(stringResource(R.string.crossfade)) },
+    description = {
+        var dragged by remember(seconds) { mutableFloatStateOf(seconds.toFloat()) }
+        val shown = dragged.roundToInt()
+        Column {
+            Text(stringResource(R.string.crossfade_desc))
+            Text(if (shown == 0) stringResource(R.string.off) else pluralStringResource(R.plurals.seconds, shown, shown))
+            Slider(
+                value = dragged,
+                onValueChange = { dragged = it },
+                onValueChangeFinished = { onChange(shown) },
+                valueRange = 0f..MAX_CROSSFADE_SECONDS.toFloat(),
+                steps = MAX_CROSSFADE_SECONDS - 1,
+            )
+        }
+    },
+)

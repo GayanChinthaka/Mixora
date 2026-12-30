@@ -145,17 +145,12 @@ private fun Preferences.toAccountPreferences() =
 @Composable
 fun AccountSettings(
     navController: NavController,
-    onClose: () -> Unit = { navController.navigateUp() },
-    latestVersionName: String = "",
 ) {
     val context = LocalContext.current
     val coroutineScope = rememberCoroutineScope()
     val scrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
 
     val accountLabel = stringResource(R.string.account)
-    val generalLabel = "General"
-    val integrationLabel = "Integration"
-    val miscLabel = "Misc"
     val loginLabel = stringResource(R.string.login)
 
     // rememberPreference reports its default for the first frame, so this page used to draw as
@@ -221,7 +216,7 @@ fun AccountSettings(
                 },
                 navigationIcon = {
                     IconButton(
-                        onClick = onClose,
+                        onClick = navController::navigateUp,
                         onLongClick = navController::backToMain,
                     ) {
                         Icon(
@@ -287,7 +282,7 @@ fun AccountSettings(
                         enter = fadeIn() + expandVertically(),
                         exit = fadeOut() + shrinkVertically(),
                     ) {
-                        ExpressiveSectionCard(title = generalLabel) {
+                        ExpressiveSectionCard(title = stringResource(R.string.general)) {
                             ExpressiveSwitchRow(
                                 icon = painterResource(R.drawable.add_circle),
                                 title = stringResource(R.string.more_content),
@@ -312,25 +307,12 @@ fun AccountSettings(
                 }
 
                 item {
-                    ExpressiveSectionCard(title = integrationLabel) {
+                    ExpressiveSectionCard {
                         ExpressiveActionRow(
-                            icon = painterResource(R.drawable.discover_tune),
-                            title = stringResource(R.string.ai_integration),
-                            subtitle = stringResource(R.string.ai_integration_desc),
-                            onClick = { navController.navigate("settings/ai_integration") },
-                            index = 0,
-                            count = 1,
-                        )
-                    }
-                }
-
-                item {
-                    ExpressiveSectionCard(title = miscLabel) {
-                        ExpressiveActionRow(
-                            icon = painterResource(R.drawable.security),
-                            title = stringResource(R.string.privacy),
-                            subtitle = stringResource(R.string.privacy_desc),
-                            onClick = { navController.navigate("settings/privacy") },
+                            icon = painterResource(R.drawable.stats),
+                            title = stringResource(R.string.stats),
+                            subtitle = stringResource(R.string.settings_stats_desc),
+                            onClick = { navController.navigate("stats") },
                             index = 0,
                             count = 1,
                         )
@@ -605,17 +587,19 @@ private fun AccountButtonLabel(text: String) {
 
 @Composable
 private fun ExpressiveSectionCard(
-    title: String,
+    title: String? = null,
     content: @Composable ColumnScope.() -> Unit,
 ) {
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Text(
-            text = title,
-            style = MaterialTheme.typography.titleSmall,
-            fontWeight = FontWeight.SemiBold,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.padding(start = 8.dp),
-        )
+        if (title != null) {
+            Text(
+                text = title,
+                style = MaterialTheme.typography.titleSmall,
+                fontWeight = FontWeight.SemiBold,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(start = 8.dp),
+            )
+        }
         Column(
             verticalArrangement = Arrangement.spacedBy(ListItemDefaults.SegmentedGap),
             content = content,

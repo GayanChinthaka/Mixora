@@ -212,8 +212,6 @@
     <!-- Settings -->
     <string name="settings">Settings</string>
     <string name="appearance">Appearance</string>
-    <string name="theme">Theme</string>
-    <string name="theme_mode">Theme Mode</string>
     <string name="color_palette">Color Palette</string>
     <string name="enable_dynamic_theme">Enable dynamic theme</string>
     <string name="pure_black">Pure black</string>
@@ -227,14 +225,13 @@
     <string name="line">Line</string>
     <string name="misc">Misc</string>
 
-    <string name="content">Content</string>
     <string name="action_logout">Log out</string>
     <string name="login">Login</string>
 
     <string name="content_country">Default content country</string>
     <string name="system_default">System default</string>
 
-    <string name="player_and_audio">Player and audio</string>
+    <string name="player_and_audio">Player and sound</string>
     <string name="audio_quality">Audio quality</string>
     <string name="audio_quality_auto">Auto</string>
     <string name="audio_quality_high">High</string>
@@ -242,31 +239,22 @@
     <string name="queue">Queue</string>
     <string name="persistent_queue">Persistent queue</string>
     <string name="persistent_queue_desc">Restore your last queue when the app starts</string>
-    <string name="auto_load_more">Auto load more songs</string>
-    <string name="auto_load_more_desc">Automatically add more songs when the end of the queue is reached, if possible</string>
     <string name="skip_silence">Skip silence</string>
     <string name="audio_normalization">Audio normalization</string>
     <string name="auto_skip_next_on_error">Auto skip to next song when error occurs</string>
     <string name="auto_skip_next_on_error_desc">Ensure your continuous playback experience</string>
     <string name="equalizer">Equalizer</string>
 
-    <string name="storage">Storage</string>
-    <string name="image_cache">Image Cache</string>
     <string name="song_cache">Song Cache</string>
     <string name="unlimited">Unlimited</string>
     <string name="clear_all_downloads">Clear all downloads</string>
-    <string name="max_image_cache_size">Max image cache size</string>
     <string name="clear_image_cache">Clear image cache</string>
     <string name="max_song_cache_size">Max song cache size</string>
     <string name="clear_song_cache">Clear song cache</string>
 
     <string name="privacy">Privacy</string>
-    <string name="listen_history">Listen history</string>
-    <string name="pause_listen_history">Pause listen history</string>
     <string name="clear_listen_history">Clear listen history</string>
     <string name="clear_listen_history_confirm">Are you sure you want to clear all listen history?</string>
-    <string name="search_history">Search history</string>
-    <string name="pause_search_history">Pause search history</string>
     <string name="clear_search_history">Clear search history</string>
     <string name="clear_search_history_confirm">Are you sure you want to clear all search history?</string>
     <string name="hide_explicit">Hide explicit content</string>
@@ -314,14 +302,8 @@
     <string name="theme_system_default">System default</string>
     <string name="theme_dark">Dark</string>
     <string name="theme_light">Light</string>
-    <string name="dark_mode">Dark mode</string>
     <string name="pure_black_desc">Use pure AMOLED black for surfaces in dark mode</string>
     <string name="dynamic_theme_desc">Extract accents from song artwork or system wallpaper</string>
-    <string name="disable_blur">Disable blur</string>
-    <string name="disable_blur_desc">Reduces GPU usage and improves performance on low-end devices</string>
-    <string name="disable_animations">Disable animations</string>
-    <string name="disable_animations_desc">Turn off UI animations for higher performance</string>
-    <string name="blur_and_animation">Blur &amp; Animation</string>
     <string name="preview_song_title">Mixora Theme Preview</string>
     <string name="preview_artist_name">Studio Palette &amp; Accents</string>
 
@@ -397,7 +379,6 @@
 
     <!-- Incognito mode -->
     <string name="incognito_mode">Incognito mode</string>
-    <string name="incognito_mode_desc">History, cache, and account sync are disabled</string>
     <string name="incognito_mode_active">Incognito mode is on</string>
     <string name="incognito_mode_banner_desc">Nothing you listen to or search will be saved in this session</string>
     <string name="exit_incognito">Exit</string>

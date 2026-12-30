@@ -45,8 +45,8 @@ import com.pokerlanka.innertube.models.MediaInfo
 import com.pokerlanka.mixora.LocalDatabase
 import com.pokerlanka.mixora.LocalPlayerConnection
 import com.pokerlanka.mixora.R
-import com.pokerlanka.mixora.constants.LoudnessLevel
-import com.pokerlanka.mixora.constants.LoudnessLevelKey
+import com.pokerlanka.mixora.constants.TARGET_LOUDNESS_LUFS
+import com.pokerlanka.mixora.constants.YOUTUBE_LOUDNESS_LUFS
 import com.pokerlanka.mixora.db.entities.FormatEntity
 import com.pokerlanka.mixora.db.entities.Song
 import com.pokerlanka.mixora.ui.component.Material3SettingsGroup
@@ -55,18 +55,7 @@ import com.pokerlanka.mixora.utils.cipher.PlayerDatesStore
 import com.pokerlanka.mixora.ui.component.Material3SettingsItem
 import com.pokerlanka.mixora.ui.component.shimmer.ShimmerHost
 import com.pokerlanka.mixora.ui.component.shimmer.TextPlaceholder
-import com.pokerlanka.mixora.utils.rememberEnumPreference
 import androidx.compose.ui.platform.LocalLocale
-
-@Composable
-fun getLoudnessLevelLabel(loudnessLevel: LoudnessLevel): String {
-    return when (loudnessLevel) {
-        LoudnessLevel.AGGRESSIVE -> stringResource(R.string.loudness_level_aggressive)
-        LoudnessLevel.LOUD -> stringResource(R.string.loudness_level_loud)
-        LoudnessLevel.BALANCED -> stringResource(R.string.loudness_level_balanced)
-        LoudnessLevel.QUIET -> stringResource(R.string.loudness_level_quiet)
-    }
-}
 
 @Composable
 fun ShowMediaInfo(videoId: String) {
@@ -86,13 +75,6 @@ fun ShowMediaInfo(videoId: String) {
     val playerConnection = LocalPlayerConnection.current
     val currentStreamClient by playerConnection?.currentStreamClient?.collectAsState() ?: remember { mutableStateOf(null) }
     val context = LocalContext.current
-
-    val loudnessLevel by rememberEnumPreference(
-        LoudnessLevelKey,
-        defaultValue = LoudnessLevel.BALANCED
-    )
-
-    val targetLufs: Float = loudnessLevel.targetLufs
 
     LaunchedEffect(Unit, videoId) {
         info = YouTube.getMediaInfo(videoId).getOrNull()
@@ -168,7 +150,7 @@ fun ShowMediaInfo(videoId: String) {
                     // Read the moving global once so the hash row and its cipher-date row stay consistent.
                     val playerHash = if (isWebStream) CipherDeobfuscator.lastUsedPlayerHash else null
 
-                    val measuredLufs: Double? = currentFormat?.perceptualLoudnessDb ?: currentFormat?.loudnessDb?.let { it + LoudnessLevel.AGGRESSIVE.targetLufs }
+                    val measuredLufs: Double? = currentFormat?.perceptualLoudnessDb ?: currentFormat?.loudnessDb?.let { it + YOUTUBE_LOUDNESS_LUFS }
 
                     val extendedList = buildList {
                         info?.viewCount?.let {
@@ -189,8 +171,7 @@ fun ShowMediaInfo(videoId: String) {
                             add(Triple(stringResource(R.string.codecs), currentFormat?.codecs, R.drawable.radio))
                             add(Triple(stringResource(R.string.bitrate), currentFormat?.bitrate?.let { "${it / 1000} Kbps" }, R.drawable.gradient))
                             add(Triple(stringResource(R.string.sample_rate), currentFormat?.sampleRate?.let { "$it Hz" }, R.drawable.contrast))
-                            add(Triple(stringResource(R.string.loudness), measuredLufs?.let { String.format(LocalLocale.current.platformLocale, "%.2f dB", it - targetLufs) }, R.drawable.volume_up))
-                            add(Triple(stringResource(R.string.loudness_level), getLoudnessLevelLabel(loudnessLevel), R.drawable.volume_up))
+                            add(Triple(stringResource(R.string.loudness), measuredLufs?.let { String.format(LocalLocale.current.platformLocale, "%.2f dB", it - TARGET_LOUDNESS_LUFS) }, R.drawable.volume_up))
                             add(Triple(stringResource(R.string.volume), if (playerConnection != null) "${(playerConnection.player.volume * 100).toInt()}%" else null, R.drawable.volume_mute))
                             add(Triple(stringResource(R.string.file_size), currentFormat?.contentLength?.let { Formatter.formatShortFileSize(context, it) }, R.drawable.content_copy))
                         }

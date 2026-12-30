@@ -85,7 +85,6 @@ import com.pokerlanka.mixora.LocalDownloadUtil
 import com.pokerlanka.mixora.LocalPlayerConnection
 import com.pokerlanka.mixora.R
 import com.pokerlanka.mixora.constants.ListItemHeight
-import com.pokerlanka.mixora.constants.VarispeedKey
 import com.pokerlanka.mixora.models.MediaMetadata
 import com.pokerlanka.mixora.models.isRadio
 import com.pokerlanka.mixora.playback.ExoDownloadService
@@ -97,7 +96,6 @@ import com.pokerlanka.mixora.ui.component.Material3MenuGroup
 import com.pokerlanka.mixora.ui.component.Material3MenuItemData
 import com.pokerlanka.mixora.ui.component.NewAction
 import com.pokerlanka.mixora.ui.component.NewActionGrid
-import com.pokerlanka.mixora.utils.rememberPreference
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlin.math.log2
@@ -118,7 +116,6 @@ fun PlayerMenu(
     val context = LocalContext.current
     val database = LocalDatabase.current
     val playerConnection = LocalPlayerConnection.current ?: return
-    val varispeedMode by rememberPreference(VarispeedKey, defaultValue = false)
 
     val librarySong by database.song(mediaMetadata.id).collectAsStateWithLifecycle(initialValue = null)
     val coroutineScope = rememberCoroutineScope()
@@ -200,16 +197,6 @@ fun PlayerMenu(
     if (showPitchTempoDialog) {
         TempoPitchDialog(
             onDismiss = { showPitchTempoDialog = false },
-        )
-    }
-
-    var showSpeedDialog by rememberSaveable {
-        mutableStateOf(false)
-    }
-
-    if (showSpeedDialog) {
-        SpeedDialog(
-            onDismiss = { showSpeedDialog = false },
         )
     }
 
@@ -598,10 +585,7 @@ fun PlayerMenu(
                                                 modifier = Modifier.size(24.dp),
                                             )
                                         },
-                                        onClick = {
-                                            if (!varispeedMode) showPitchTempoDialog = true
-                                            else showSpeedDialog = true
-                                        },
+                                        onClick = { showPitchTempoDialog = true },
                                     ),
                                 )
                             }
@@ -677,57 +661,6 @@ fun TempoPitchDialog(onDismiss: () -> Unit) {
     )
 }
 
-@Composable
-fun SpeedDialog(onDismiss: () -> Unit) {
-    val playerConnection = LocalPlayerConnection.current ?: return
-    var speed by remember {
-        mutableFloatStateOf(playerConnection.player.playbackParameters.speed)
-    }
-    val updatePlaybackParameters = {
-        playerConnection.player.playbackParameters =
-            PlaybackParameters(speed, speed)
-    }
-
-    AlertDialog(
-        properties = DialogProperties(usePlatformDefaultWidth = false),
-        onDismissRequest = onDismiss,
-        title = {
-            Text(stringResource(R.string.speed))
-        },
-        dismissButton = {
-            TextButton(
-                onClick = {
-                    speed = 1f
-                    updatePlaybackParameters()
-                },
-            ) {
-                Text(stringResource(R.string.reset))
-            }
-        },
-        confirmButton = {
-            TextButton(
-                onClick = onDismiss,
-            ) {
-                Text(stringResource(android.R.string.ok))
-            }
-        },
-        text = {
-            Column {
-                ValueAdjuster(
-                    icon = R.drawable.speed,
-                    currentValue = speed,
-                    values = (0..35).map { round((0.25f + it * 0.05f) * 100) / 100 },
-                    onValueUpdate = {
-                        speed = it
-                        updatePlaybackParameters()
-                    },
-                    valueText = { "x$it" },
-                    modifier = Modifier.padding(bottom = 12.dp),
-                )
-            }
-        },
-    )
-}
 @Composable
 fun <T> ValueAdjuster(
     @DrawableRes icon: Int,

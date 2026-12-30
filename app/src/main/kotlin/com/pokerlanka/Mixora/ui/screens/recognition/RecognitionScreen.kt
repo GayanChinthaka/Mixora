@@ -94,7 +94,7 @@ import com.pokerlanka.mixora.LocalDatabase
 import com.pokerlanka.mixora.LocalPlayerAwareWindowInsets
 import com.pokerlanka.mixora.LocalPlayerConnection
 import com.pokerlanka.mixora.R
-import com.pokerlanka.mixora.constants.AutoRadioQueueKey
+import com.pokerlanka.mixora.constants.EndlessMusicKey
 import com.pokerlanka.mixora.constants.HideVideoSongsKey
 import com.pokerlanka.mixora.db.entities.RecognitionHistory
 import com.pokerlanka.mixora.extensions.toMediaItem
@@ -127,7 +127,7 @@ fun RecognitionScreen(
     val database = LocalDatabase.current
     val coroutineScope = rememberCoroutineScope()
     val playerConnection = LocalPlayerConnection.current
-    val autoRadioQueue by rememberPreference(AutoRadioQueueKey, defaultValue = true)
+    val endlessMusic by rememberPreference(EndlessMusicKey, defaultValue = true)
     val hideVideoSongs by rememberPreference(HideVideoSongsKey, defaultValue = false)
     var isFindingSong by remember { mutableStateOf(false) }
 
@@ -226,7 +226,7 @@ fun RecognitionScreen(
 
                     song != null && playerConnection != null -> {
                         playerConnection.playQueue(
-                            if (autoRadioQueue) {
+                            if (endlessMusic) {
                                 YouTubeQueue.radio(song.toMediaMetadata())
                             } else {
                                 ListQueue(

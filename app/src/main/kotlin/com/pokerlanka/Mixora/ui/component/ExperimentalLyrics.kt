@@ -88,7 +88,6 @@ import com.pokerlanka.mixora.LocalDatabase
 import com.pokerlanka.mixora.LocalPlayerConnection
 import com.pokerlanka.mixora.R
 import com.pokerlanka.mixora.constants.LyricsClickKey
-import com.pokerlanka.mixora.constants.LyricsLineSpacingKey
 import com.pokerlanka.mixora.constants.LyricsScrollKey
 import com.pokerlanka.mixora.constants.LyricsTextSizeKey
 import com.pokerlanka.mixora.constants.AiRomanizationEnabledKey
@@ -114,6 +113,8 @@ import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlin.math.abs
 import kotlin.math.roundToInt
+
+private const val LYRICS_LINE_SPACING = 1.3f
 
 private const val LYRICS_ANCHOR_RATIO = 0.35f
 private val LYRICS_ITEM_FALLBACK_HEIGHT_DP = 68.dp
@@ -150,7 +151,6 @@ fun ExperimentalLyrics(
     // LyricsLine call and auto-scroll could not be turned off. Defaults match what this view
     // already rendered (36sp / 1.3) so honouring the settings does not change existing looks.
     val lyricsTextSize by rememberPreference(LyricsTextSizeKey, 36f)
-    val lyricsLineSpacing by rememberPreference(LyricsLineSpacingKey, 1.3f)
     val scrollLyrics by rememberPreference(LyricsScrollKey, true)
     
     val scope = rememberCoroutineScope()
@@ -661,7 +661,7 @@ fun ExperimentalLyrics(
                                         currentPositionState = currentPositionState,
                                         lyricsOffset = (currentSong?.song?.lyricsOffset ?: 0).toLong(),
                                         playerConnection = playerConnection, lyricsTextSize = lyricsTextSize,
-                                        lyricsLineSpacing = lyricsLineSpacing,
+                                        lyricsLineSpacing = LYRICS_LINE_SPACING,
                                         expressiveAccent = expressiveAccent, lyricsTextPosition = lyricsTextPosition,
                                         isAutoScrollEnabled = isAutoScrollEnabled,
                                         displayedCurrentLineIndex = deferredCurrentLineIndex,

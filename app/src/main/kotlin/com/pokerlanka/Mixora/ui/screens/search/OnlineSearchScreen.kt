@@ -63,7 +63,7 @@ import com.pokerlanka.mixora.LocalDatabase
 import com.pokerlanka.mixora.LocalPlayerAwareWindowInsets
 import com.pokerlanka.mixora.LocalPlayerConnection
 import com.pokerlanka.mixora.R
-import com.pokerlanka.mixora.constants.AutoRadioQueueKey
+import com.pokerlanka.mixora.constants.EndlessMusicKey
 import com.pokerlanka.mixora.constants.SuggestionItemHeight
 import com.pokerlanka.mixora.db.entities.Song
 import com.pokerlanka.mixora.extensions.toMediaItem
@@ -109,7 +109,7 @@ fun OnlineSearchScreen(
 
     val lazyListState = rememberLazyListState()
 
-    val autoRadioQueue by rememberPreference(AutoRadioQueueKey, defaultValue = true)
+    val endlessMusic by rememberPreference(EndlessMusicKey, defaultValue = true)
 
     LaunchedEffect(Unit) {
         snapshotFlow { lazyListState.firstVisibleItemScrollOffset }
@@ -137,7 +137,7 @@ fun OnlineSearchScreen(
             playerConnection.togglePlayPause()
         } else {
             playerConnection.playQueue(
-                if (autoRadioQueue) {
+                if (endlessMusic) {
                     YouTubeQueue.radio(song.toMediaMetadata())
                 } else {
                     ListQueue(
@@ -284,7 +284,7 @@ fun OnlineSearchScreen(
                                                 playerConnection.togglePlayPause()
                                             } else {
                                                 playerConnection.playQueue(
-                                                    if (autoRadioQueue) {
+                                                    if (endlessMusic) {
                                                         YouTubeQueue.radio(item.toMediaMetadata())
                                                     } else {
                                                         ListQueue(
@@ -631,7 +631,7 @@ fun OnlineSearchScreen(
                                             playerConnection.togglePlayPause()
                                         } else {
                                             playerConnection.playQueue(
-                                                if (autoRadioQueue) {
+                                                if (endlessMusic) {
                                                     YouTubeQueue.radio(item.toMediaMetadata())
                                                 } else {
                                                     ListQueue(

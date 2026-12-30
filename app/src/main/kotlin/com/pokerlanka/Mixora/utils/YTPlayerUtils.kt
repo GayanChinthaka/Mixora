@@ -83,10 +83,6 @@ object YTPlayerUtils {
     private val MAIN_CLIENT: YouTubeClient = WEB_REMIX
     private val fallbackStrategy = ContentAwareFallbackStrategy()
 
-    /** Client names disabled by the user in Settings → Stream sources. Updated reactively by MusicService. */
-    @Volatile
-    var disabledStreamClients: Set<String> = emptySet()
-
     // A stable video id used only to warm the local BotGuard token generator; the token is
     // discarded. PoToken generation is a local WebView computation (no YouTube /player call), so
     // this triggers no network request to YouTube for the video itself.
@@ -231,16 +227,6 @@ object YTPlayerUtils {
             streamExpiresInSeconds = null
 
             // decide which client to use for streams and load its player response
-            val disabledClientName = if (client.clientName == "TVHTML5_SIMPLY") {
-                "TVHTML5"
-            } else {
-                client.clientName
-            }
-            if (disabledClientName in disabledStreamClients) {
-                Timber.tag(logTag).d("Skipping client ${client.clientName} - disabled in stream sources")
-                continue
-            }
-
             if (client.clientName == "WEB_REMIX" && hasRecentWebRemixFailure(videoId)) {
                 Timber.tag(logTag).d("Skipping WEB_REMIX after a rejected stream for $videoId")
                 continue

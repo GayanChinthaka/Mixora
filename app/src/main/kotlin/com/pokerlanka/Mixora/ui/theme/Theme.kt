@@ -58,7 +58,6 @@ fun MixoraTheme(
     pureBlack: Boolean = false,
     themeColor: Color = DefaultThemeColor,
     seedPalette: ThemeSeedPalette? = null,
-    disableAnimations: Boolean = false,
     content: @Composable () -> Unit,
 ) {
     val context = LocalContext.current
@@ -97,14 +96,10 @@ fun MixoraTheme(
         }
 
     val animatedColorScheme =
-        if (disableAnimations) {
-            colorScheme
-        } else {
-            animateColorScheme(
-                targetColorScheme = colorScheme,
-                animationSpec = tween(durationMillis = 300),
-            )
-        }
+        animateColorScheme(
+            targetColorScheme = colorScheme,
+            animationSpec = tween(durationMillis = 300),
+        )
 
     // Expressive motion, as in Flow: Material components (buttons, switches, sheets) use its springs.
     // Screen-to-screen motion has its own specs in ui/utils/NavTransitions.kt.

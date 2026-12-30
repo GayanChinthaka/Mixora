@@ -63,7 +63,7 @@ import com.pokerlanka.mixora.LocalPlayerAwareWindowInsets
 import com.pokerlanka.mixora.LocalPlayerConnection
 import com.pokerlanka.mixora.R
 import com.pokerlanka.mixora.constants.IncognitoModeKey
-import com.pokerlanka.mixora.constants.PauseSearchHistoryKey
+import com.pokerlanka.mixora.constants.PauseHistoryKey
 import com.pokerlanka.mixora.constants.SearchSource
 import com.pokerlanka.mixora.constants.SearchSourceKey
 import com.pokerlanka.mixora.db.entities.SearchHistory
@@ -135,7 +135,7 @@ fun SearchScreen(
     var query by rememberSaveable(stateSaver = TextFieldValue.Saver) {
         mutableStateOf(TextFieldValue())
     }
-    val pauseSearchHistory by rememberPreference(PauseSearchHistoryKey, defaultValue = false)
+    val pauseHistory by rememberPreference(PauseHistoryKey, defaultValue = false)
     val isIncognito by rememberPreference(IncognitoModeKey, defaultValue = false)
 
     fun handleSearch(searchQuery: String) {
@@ -171,7 +171,7 @@ fun SearchScreen(
             }
         }
 
-        if (!pauseSearchHistory && !isIncognito) {
+        if (!pauseHistory && !isIncognito) {
             coroutineScope.launch(Dispatchers.IO) {
                 database.query {
                     insert(SearchHistory(query = searchQuery))

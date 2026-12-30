@@ -75,7 +75,7 @@ import com.pokerlanka.mixora.LocalNavController
 import com.pokerlanka.mixora.LocalPlayerAwareWindowInsets
 import com.pokerlanka.mixora.LocalPlayerConnection
 import com.pokerlanka.mixora.R
-import com.pokerlanka.mixora.constants.AutoRadioQueueKey
+import com.pokerlanka.mixora.constants.EndlessMusicKey
 import com.pokerlanka.mixora.constants.ListItemHeight
 import com.pokerlanka.mixora.constants.ListThumbnailSize
 import com.pokerlanka.mixora.constants.ThumbnailCornerRadius
@@ -232,7 +232,7 @@ private fun ShelfItem(item: YTItem) {
     val playerConnection = LocalPlayerConnection.current ?: return
     val isPlaying by playerConnection.isEffectivelyPlaying.collectAsStateWithLifecycle()
     val mediaMetadata by playerConnection.mediaMetadata.collectAsStateWithLifecycle()
-    val autoRadioQueue by rememberPreference(AutoRadioQueueKey, defaultValue = true)
+    val endlessMusic by rememberPreference(EndlessMusicKey, defaultValue = true)
     val coroutineScope = rememberCoroutineScope()
 
     YouTubeGridItem(
@@ -249,7 +249,7 @@ private fun ShelfItem(item: YTItem) {
                                 playerConnection.togglePlayPause()
                             } else {
                                 playerConnection.playQueue(
-                                    if (autoRadioQueue) {
+                                    if (endlessMusic) {
                                         YouTubeQueue(
                                             item.endpoint ?: WatchEndpoint(videoId = item.id),
                                             item.toMediaMetadata(),

@@ -113,8 +113,7 @@ import coil3.compose.AsyncImage
 import com.pokerlanka.mixora.LocalDatabase
 import com.pokerlanka.mixora.LocalPlayerConnection
 import com.pokerlanka.mixora.R
-import com.pokerlanka.mixora.constants.AutoLoadMoreKey
-import com.pokerlanka.mixora.constants.SimilarContent
+import com.pokerlanka.mixora.constants.EndlessMusicKey
 import com.pokerlanka.mixora.constants.SliderStyle
 import com.pokerlanka.mixora.constants.SliderStyleKey
 import com.pokerlanka.mixora.constants.SwipeToRemoveSongKey
@@ -635,9 +634,7 @@ private fun UpNextHeader(
     onEndlessOff: () -> Unit,
     onSave: () -> Unit,
 ) {
-    var autoLoadMore by rememberPreference(AutoLoadMoreKey, defaultValue = true)
-    var similarContent by rememberPreference(SimilarContent, defaultValue = true)
-    val endless = autoLoadMore || similarContent
+    var endless by rememberPreference(EndlessMusicKey, defaultValue = true)
 
     Row(
         verticalAlignment = Alignment.CenterVertically,
@@ -673,9 +670,7 @@ private fun UpNextHeader(
         EndlessPill(
             isOn = endless,
             onChange = { on ->
-                // Both keep the music going past the last song, so one switch turns both.
-                autoLoadMore = on
-                similarContent = on
+                endless = on
                 if (!on) onEndlessOff()
             },
         )

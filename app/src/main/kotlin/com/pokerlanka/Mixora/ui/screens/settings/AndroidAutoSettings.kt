@@ -24,7 +24,6 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Slider
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
@@ -46,7 +45,6 @@ import androidx.navigation.NavController
 import com.pokerlanka.mixora.LocalDatabase
 import com.pokerlanka.mixora.LocalPlayerAwareWindowInsets
 import com.pokerlanka.mixora.R
-import com.pokerlanka.mixora.constants.AndroidAutoSearchLocalLimitKey
 import com.pokerlanka.mixora.constants.AndroidAutoSectionsOrderKey
 import com.pokerlanka.mixora.constants.AndroidAutoTargetPlaylistKey
 import com.pokerlanka.mixora.constants.AndroidAutoYouTubePlaylistsKey
@@ -59,7 +57,6 @@ import com.pokerlanka.mixora.utils.rememberPreference
 import kotlinx.coroutines.flow.map
 import sh.calvin.reorderable.ReorderableItem
 import sh.calvin.reorderable.rememberReorderableLazyListState
-import kotlin.math.roundToInt
 
 enum class AndroidAutoSection(val id: String) {
     LIKED("liked"),
@@ -117,11 +114,6 @@ fun AndroidAutoSettings(
     val (targetPlaylist, onTargetPlaylistChange) = rememberPreference(
         key = AndroidAutoTargetPlaylistKey,
         defaultValue = MediaSessionConstants.TARGET_PLAYLIST_AUTO
-    )
-
-    val (androidAutoSearchLocalLimit, onAndroidAutoSearchLocalLimitChange) = rememberPreference(
-        AndroidAutoSearchLocalLimitKey,
-        defaultValue = 75
     )
 
     var sections by remember(sectionsRaw) {
@@ -325,43 +317,6 @@ fun AndroidAutoSettings(
 
         Spacer(Modifier.height(27.dp))
 
-        // Search options
-        Material3SettingsGroup(
-            title = stringResource(R.string.android_auto_search_options),
-            items = listOf(
-                Material3SettingsItem(
-                    icon = painterResource(R.drawable.manage_search),
-                    title = { Text(stringResource(R.string.android_auto_search_local_songs_limit)) },
-                    description = {
-                        val limitValues =
-                            remember { listOf(10, 25, 50, 75, 100, 150, 200, -1) }
-                        Column {
-                            Text(stringResource(R.string.android_auto_search_local_songs_limit_desc))
-                            Spacer(Modifier.height(4.dp))
-                            Text(
-                                text =
-                                    when (androidAutoSearchLocalLimit) {
-                                        -1 -> stringResource(R.string.unlimited)
-                                        else -> "$androidAutoSearchLocalLimit ${stringResource(R.string.songs)}"
-                                    },
-                            )
-                            Slider(
-                                value = limitValues.indexOf(androidAutoSearchLocalLimit).toFloat(),
-                                enabled = true,
-                                onValueChange = {
-                                    val newValue = limitValues[it.roundToInt()]
-                                    onAndroidAutoSearchLocalLimitChange(newValue)
-                                },
-                                steps = limitValues.size - 2,
-                                valueRange = 0f..(limitValues.size - 1).toFloat(),
-                            )
-                        }
-                    }
-                )
-            )
-        )
-
-        Spacer(Modifier.height(27.dp))
     }
 
     TopAppBar(

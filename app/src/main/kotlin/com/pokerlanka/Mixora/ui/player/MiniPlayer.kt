@@ -91,8 +91,6 @@ import androidx.compose.ui.platform.LocalView
 import com.pokerlanka.mixora.constants.CropAlbumArtKey
 import com.pokerlanka.mixora.constants.DarkModeKey
 import com.pokerlanka.mixora.constants.MiniPlayerHeight
-import com.pokerlanka.mixora.constants.SwipeMiniPlayerKey
-import com.pokerlanka.mixora.constants.SwipeSensitivityKey
 import com.pokerlanka.mixora.constants.SwipeThumbnailKey
 import com.pokerlanka.mixora.constants.ThumbnailCornerRadius
 import com.pokerlanka.mixora.db.entities.ArtistEntity
@@ -113,6 +111,10 @@ import com.pokerlanka.mixora.ui.component.Icon as MIcon
 import com.pokerlanka.mixora.ui.component.LocalMenuState
 import com.pokerlanka.mixora.ui.component.frostedSurface
 import com.pokerlanka.mixora.ui.menu.AddToPlaylistDialog
+
+/** How far, or how fast, the mini player must be swiped to change the song. */
+private const val SWIPE_DISTANCE_PX = 400
+private const val SWIPE_VELOCITY = 2.4775f
 
 /**
  * Stable wrapper for progress state - reads values only during draw phase
@@ -186,8 +188,7 @@ private fun NewMiniPlayer(
     val isCasting by castHandler?.isCasting?.collectAsStateWithLifecycle() ?: remember { mutableStateOf(false) }
 
     // Swipe settings
-    val swipeSensitivity by rememberPreference(SwipeSensitivityKey, 0.73f)
-    val swipeMiniPlayer by rememberPreference(SwipeMiniPlayerKey, true)
+    val swipeMiniPlayer by rememberPreference(SwipeThumbnailKey, true)
 
     val layoutDirection = LocalLayoutDirection.current
     val coroutineScope = rememberCoroutineScope()
@@ -208,11 +209,6 @@ private fun NewMiniPlayer(
     val animationSpec =
         remember {
             spring<Float>(dampingRatio = Spring.DampingRatioNoBouncy, stiffness = Spring.StiffnessLow)
-        }
-
-    val autoSwipeThreshold =
-        remember(swipeSensitivity) {
-            (600 / (1f + kotlin.math.exp(-(-11.44748 * swipeSensitivity + 9.04945)))).roundToInt()
         }
 
     // Colors
@@ -246,7 +242,7 @@ private fun NewMiniPlayer(
                     contentDescription = null,
                     tint =
                         primaryColor.copy(
-                            alpha = (offsetXAnimatable.value.absoluteValue / autoSwipeThreshold).coerceIn(0f, 1f),
+                            alpha = (offsetXAnimatable.value.absoluteValue / SWIPE_DISTANCE_PX).coerceIn(0f, 1f),
                         ),
                     modifier = Modifier.size(24.dp),
                 )
@@ -304,11 +300,10 @@ private fun NewMiniPlayer(
                                         val velocity = if (dragDuration > 0) totalDragDistance / dragDuration else 0f
                                         val currentOffset = offsetXAnimatable.value
                                         val minDistanceThreshold = 50f
-                                        val velocityThreshold = (swipeSensitivity * -8.25f) + 8.5f
 
                                         val shouldChangeSong =
-                                            (kotlin.math.abs(currentOffset) > minDistanceThreshold && velocity > velocityThreshold) ||
-                                                (kotlin.math.abs(currentOffset) > autoSwipeThreshold)
+                                            (kotlin.math.abs(currentOffset) > minDistanceThreshold && velocity > SWIPE_VELOCITY) ||
+                                                (kotlin.math.abs(currentOffset) > SWIPE_DISTANCE_PX)
 
                                         if (shouldChangeSong) {
                                             val canSkipPrev = playerConnection.player.previousMediaItemIndex != -1

@@ -142,7 +142,6 @@ import com.pokerlanka.mixora.LocalDownloadUtil
 import com.pokerlanka.mixora.LocalPlayerConnection
 import com.pokerlanka.mixora.R
 import com.pokerlanka.mixora.constants.DarkModeKey
-import com.pokerlanka.mixora.constants.DisableBlurKey
 import com.pokerlanka.mixora.constants.KeepScreenOn
 import com.pokerlanka.mixora.constants.LyricsBackgroundStyle
 import com.pokerlanka.mixora.constants.LyricsBackgroundStyleKey
@@ -372,7 +371,6 @@ fun BottomSheetPlayer(
 
     val isPlaying by playerConnection.isPlaying.collectAsState()
     val isKeepScreenOn by rememberPreference(KeepScreenOn, false)
-    val (disableBlur) = rememberPreference(DisableBlurKey, false)
     // The lyrics pane always keeps the screen awake, playing or paused, so the user can read along
     // without touching the phone. The setting only covers the plain expanded player.
     val keepScreenOn = (isPlaying && isKeepScreenOn) || showInlineLyrics
@@ -990,7 +988,7 @@ fun BottomSheetPlayer(
                                             modifier =
                                                 Modifier
                                                     .fillMaxSize()
-                                                    .let { if (disableBlur) it else it.blur(if (useDarkTheme) 150.dp else 100.dp) },
+                                                    .blur(if (useDarkTheme) 150.dp else 100.dp),
                                         )
                                         Box(
                                             modifier =

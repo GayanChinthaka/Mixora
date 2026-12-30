@@ -6,30 +6,17 @@
 
 package com.pokerlanka.mixora.ui.screens.settings
 
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.windowInsetsPadding
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Slider
-import androidx.compose.material3.Switch
-import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -45,7 +32,6 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.navigation.NavController
-import com.pokerlanka.mixora.LocalPlayerAwareWindowInsets
 import com.pokerlanka.mixora.R
 import com.pokerlanka.mixora.constants.AiApiKeyKey
 import com.pokerlanka.mixora.constants.AiCustomEndpointKey
@@ -57,10 +43,7 @@ import com.pokerlanka.mixora.constants.AiSelectedModelKey
 import com.pokerlanka.mixora.constants.EnableLrcLibKey
 import com.pokerlanka.mixora.constants.EnablePaxsenixKey
 import com.pokerlanka.mixora.constants.EnableDuckDuckGoKey
-import com.pokerlanka.mixora.constants.LyricsBackgroundStyle
-import com.pokerlanka.mixora.constants.LyricsBackgroundStyleKey
 import com.pokerlanka.mixora.constants.LyricsClickKey
-import com.pokerlanka.mixora.constants.LyricsLineSpacingKey
 import com.pokerlanka.mixora.constants.LyricsProviderOrderKey
 import com.pokerlanka.mixora.constants.LyricsScrollKey
 import com.pokerlanka.mixora.constants.LyricsTextPositionKey
@@ -70,14 +53,10 @@ import com.pokerlanka.mixora.ui.component.DefaultDialog
 import com.pokerlanka.mixora.ui.component.DraggableLyricsProviderItem
 import com.pokerlanka.mixora.ui.component.DraggableLyricsProviderList
 import com.pokerlanka.mixora.ui.component.EnumDialog
-import com.pokerlanka.mixora.ui.component.IconButton
 import com.pokerlanka.mixora.ui.component.Material3SettingsGroup
 import com.pokerlanka.mixora.ui.component.RomanizationSetupDialog
-import com.pokerlanka.mixora.ui.component.Material3SettingsItem
-import com.pokerlanka.mixora.ui.utils.backToMain
 import com.pokerlanka.mixora.utils.rememberEnumPreference
 import com.pokerlanka.mixora.utils.rememberPreference
-import java.util.Locale
 import kotlin.math.roundToInt
 
 enum class LyricsPosition {
@@ -111,13 +90,6 @@ fun LyricsSettings(
             defaultValue = true,
         )
 
-    val (lyricsBackgroundStyle, onLyricsBackgroundStyleChange) =
-        rememberEnumPreference(
-            LyricsBackgroundStyleKey,
-            defaultValue = LyricsBackgroundStyle.THEME,
-        )
-    // Single switch for romanization now that the dedicated Romanization screen is gone. The
-    // provider/model live under Settings > Account > AI Integration, so nothing is duplicated here.
     val (aiRomanizationEnabled, onAiRomanizationEnabledChange) =
         rememberPreference(AiRomanizationEnabledKey, defaultValue = false)
 
@@ -137,11 +109,8 @@ fun LyricsSettings(
             (aiProvider != AiProvider.CUSTOM || aiCustomEndpoint.isNotBlank())
     var showRomanizationSetupDialog by rememberSaveable { mutableStateOf(false) }
     val (lyricsTextSize, onLyricsTextSizeChange) = rememberPreference(LyricsTextSizeKey, defaultValue = 36f)
-    val (lyricsLineSpacing, onLyricsLineSpacingChange) = rememberPreference(LyricsLineSpacingKey, defaultValue = 1.3f)
 
-    var showLyricsBackgroundStyleDialog by remember { mutableStateOf(false) }
     var showLyricsTextSizeDialog by remember { mutableStateOf(false) }
-    var showLyricsLineSpacingDialog by remember { mutableStateOf(false) }
     var showLyricsPositionDialog by remember { mutableStateOf(false) }
     var showProviderDialog by rememberSaveable { mutableStateOf(false) }
 
@@ -294,26 +263,6 @@ fun LyricsSettings(
         )
     }
 
-    if (showLyricsBackgroundStyleDialog) {
-        EnumDialog(
-            onDismiss = { showLyricsBackgroundStyleDialog = false },
-            onSelect = {
-                onLyricsBackgroundStyleChange(it)
-                showLyricsBackgroundStyleDialog = false
-            },
-            title = stringResource(R.string.lyrics_background),
-            current = lyricsBackgroundStyle,
-            values = LyricsBackgroundStyle.values().toList(),
-            valueText = {
-                when (it) {
-                    LyricsBackgroundStyle.THEME -> stringResource(R.string.lyrics_background_theme)
-                    LyricsBackgroundStyle.THUMBNAIL -> stringResource(R.string.lyrics_background_thumbnail)
-                    LyricsBackgroundStyle.BLUR -> stringResource(R.string.lyrics_background_blur)
-                }
-            },
-        )
-    }
-
     if (showLyricsTextSizeDialog) {
         var tempTextSize by remember { mutableFloatStateOf(lyricsTextSize) }
 
@@ -377,273 +326,83 @@ fun LyricsSettings(
         }
     }
 
-    if (showLyricsLineSpacingDialog) {
-        var tempLineSpacing by remember { mutableFloatStateOf(lyricsLineSpacing) }
-
-        DefaultDialog(
-            onDismiss = {
-                tempLineSpacing = lyricsLineSpacing
-                showLyricsLineSpacingDialog = false
-            },
-            buttons = {
-                TextButton(
-                    onClick = {
-                        tempLineSpacing = 1.3f
-                    },
-                ) {
-                    Text(stringResource(R.string.reset))
-                }
-
-                Spacer(modifier = Modifier.weight(1f))
-
-                TextButton(
-                    onClick = {
-                        tempLineSpacing = lyricsLineSpacing
-                        showLyricsLineSpacingDialog = false
-                    },
-                ) {
-                    Text(stringResource(android.R.string.cancel))
-                }
-                TextButton(
-                    onClick = {
-                        onLyricsLineSpacingChange(tempLineSpacing)
-                        showLyricsLineSpacingDialog = false
-                    },
-                ) {
-                    Text(stringResource(android.R.string.ok))
-                }
-            },
-        ) {
-            Column(
-                horizontalAlignment = Alignment.CenterHorizontally,
-                modifier = Modifier.padding(16.dp),
-            ) {
-                Text(
-                    text = stringResource(R.string.lyrics_line_spacing),
-                    style = MaterialTheme.typography.headlineSmall,
-                    modifier = Modifier.padding(bottom = 16.dp),
-                )
-
-                Text(
-                    text = String.format(Locale.US, "%.1f", tempLineSpacing),
-                    style = MaterialTheme.typography.bodyLarge,
-                    modifier = Modifier.padding(bottom = 16.dp),
-                )
-
-                Slider(
-                    value = tempLineSpacing,
-                    onValueChange = { tempLineSpacing = it },
-                    valueRange = 1.0f..3.0f,
-                    modifier = Modifier.fillMaxWidth(),
-                )
-            }
-        }
+    val setRomanization: (Boolean) -> Unit = { enabled ->
+        if (aiConfigured) onAiRomanizationEnabledChange(enabled) else showRomanizationSetupDialog = true
     }
 
-    Scaffold(
-        topBar = {
-            TopAppBar(
-                title = { Text(stringResource(R.string.lyrics)) },
-                navigationIcon = {
-                    IconButton(
-                        onClick = navController::navigateUp,
-                        onLongClick = navController::backToMain,
-                    ) {
-                        Icon(
-                            painter = painterResource(R.drawable.arrow_back),
-                            contentDescription = null,
-                        )
-                    }
-                },
-            )
-        },
-    ) { innerPadding ->
-        Column(
-            Modifier
-                .padding(innerPadding)
-                .windowInsetsPadding(
-                    LocalPlayerAwareWindowInsets.current.only(
-                        WindowInsetsSides.Horizontal + WindowInsetsSides.Bottom
-                    )
-                )
-                .verticalScroll(rememberScrollState())
-                .padding(horizontal = 16.dp),
-        ) {
-            Material3SettingsGroup(
-                title = stringResource(R.string.lyrics),
-                items = listOf(
-                    Material3SettingsItem(
-                        icon = painterResource(R.drawable.lyrics),
-                        title = { Text(stringResource(R.string.lyrics_provider_selection)) },
-                        description = { Text(stringResource(R.string.lyrics_providers_desc)) },
-                        onClick = { showProviderDialog = true }
+    SettingsPage(stringResource(R.string.lyrics), navController) {
+        Material3SettingsGroup(
+            items =
+                listOf(
+                    linkItem(
+                        icon = R.drawable.lyrics,
+                        title = stringResource(R.string.lyrics_provider_selection),
+                        description = stringResource(R.string.lyrics_providers_desc),
+                        onClick = { showProviderDialog = true },
                     ),
-                    Material3SettingsItem(
-                        icon = painterResource(R.drawable.language_korean_latin),
-                        title = { Text(stringResource(R.string.lyrics_romanization)) },
-                        description = {
-                            Text(
-                                stringResource(
-                                    if (aiConfigured) {
-                                        R.string.romanization_ai_enable_desc
-                                    } else {
-                                        R.string.romanization_requires_ai
-                                    },
-                                ),
-                            )
-                        },
-                        trailingContent = {
-                            Switch(
-                                // Shown off while unconfigured even if the preference is on, so the
-                                // control never claims a feature that cannot run. The stored value
-                                // is left alone and takes effect again once a provider is added.
-                                checked = aiRomanizationEnabled && aiConfigured,
-                                // Interactive even while unconfigured; a disabled Switch swallows
-                                // the touch, leaving the control silently dead.
-                                onCheckedChange = { newValue ->
-                                    if (aiConfigured) {
-                                        onAiRomanizationEnabledChange(newValue)
-                                    } else {
-                                        showRomanizationSetupDialog = true
-                                    }
-                                },
-                                thumbContent = {
-                                    Icon(
-                                        painter =
-                                            painterResource(
-                                                id =
-                                                    if (aiRomanizationEnabled && aiConfigured) {
-                                                        R.drawable.check
-                                                    } else {
-                                                        R.drawable.close
-                                                    },
-                                            ),
-                                        contentDescription = null,
-                                        modifier = Modifier.size(SwitchDefaults.IconSize),
-                                    )
-                                },
-                            )
-                        },
-                        onClick = {
-                            if (aiConfigured) {
-                                onAiRomanizationEnabledChange(!aiRomanizationEnabled)
-                            } else {
-                                showRomanizationSetupDialog = true
-                            }
-                        },
-                    )
-                )
-            )
+                ),
+        )
 
-            Spacer(modifier = Modifier.height(27.dp))
+        Material3SettingsGroup(
+            title = stringResource(R.string.lyrics_romanization),
+            items =
+                listOf(
+                    switchItem(
+                        icon = R.drawable.language_korean_latin,
+                        title = stringResource(R.string.lyrics_romanization),
+                        description =
+                            stringResource(
+                                if (aiConfigured) R.string.romanization_ai_enable_desc else R.string.romanization_requires_ai,
+                            ),
+                        // Off without a provider, even if the stored choice is on: it cannot run.
+                        checked = aiRomanizationEnabled && aiConfigured,
+                        onCheckedChange = setRomanization,
+                    ),
+                    linkItem(
+                        icon = R.drawable.discover_tune,
+                        title = stringResource(R.string.ai_integration),
+                        description = stringResource(R.string.ai_integration_desc),
+                        onClick = { navController.navigate("settings/ai_integration") },
+                    ),
+                ),
+        )
 
-            Material3SettingsGroup(
-                items =
-                    buildList {
-                        add(
-                            Material3SettingsItem(
-                                icon =
-                                    painterResource(
-                                        when (lyricsBackgroundStyle) {
-                                            LyricsBackgroundStyle.THEME -> R.drawable.palette
-                                            LyricsBackgroundStyle.THUMBNAIL -> R.drawable.insert_photo
-                                            LyricsBackgroundStyle.BLUR -> R.drawable.gradient
-                                        },
-                                    ),
-                                title = { Text(stringResource(R.string.lyrics_background)) },
-                                description = {
-                                    Text(
-                                        when (lyricsBackgroundStyle) {
-                                            LyricsBackgroundStyle.THEME -> stringResource(R.string.lyrics_background_theme_desc)
-                                            LyricsBackgroundStyle.THUMBNAIL -> stringResource(R.string.lyrics_background_thumbnail_desc)
-                                            LyricsBackgroundStyle.BLUR -> stringResource(R.string.lyrics_background_blur_desc)
-                                        },
-                                    )
+        Material3SettingsGroup(
+            title = stringResource(R.string.lyrics_display),
+            items =
+                listOf(
+                    linkItem(
+                        icon = R.drawable.lyrics,
+                        title = stringResource(R.string.lyrics_text_size),
+                        description = "${lyricsTextSize.roundToInt()} sp",
+                        onClick = { showLyricsTextSizeDialog = true },
+                    ),
+                    linkItem(
+                        icon = R.drawable.lyrics,
+                        title = stringResource(R.string.lyrics_text_position),
+                        description =
+                            stringResource(
+                                when (lyricsPosition) {
+                                    LyricsPosition.LEFT -> R.string.left
+                                    LyricsPosition.CENTER -> R.string.center
+                                    LyricsPosition.RIGHT -> R.string.right
                                 },
-                                onClick = { showLyricsBackgroundStyleDialog = true },
                             ),
-                        )
-                        add(
-                            Material3SettingsItem(
-                                icon = painterResource(R.drawable.lyrics),
-                                title = { Text(stringResource(R.string.lyrics_text_size)) },
-                                description = { Text("${lyricsTextSize.roundToInt()} sp") },
-                                onClick = { showLyricsTextSizeDialog = true },
-                            ),
-                        )
-                        add(
-                            Material3SettingsItem(
-                                icon = painterResource(R.drawable.lyrics),
-                                title = { Text(stringResource(R.string.lyrics_line_spacing)) },
-                                description = { Text(String.format(Locale.US, "%.1f", lyricsLineSpacing)) },
-                                onClick = { showLyricsLineSpacingDialog = true },
-                            ),
-                        )
-                        add(
-                            Material3SettingsItem(
-                                icon = painterResource(R.drawable.lyrics),
-                                title = { Text(stringResource(R.string.lyrics_text_position)) },
-                                description = {
-                                    Text(
-                                        when (lyricsPosition) {
-                                            LyricsPosition.LEFT -> stringResource(R.string.left)
-                                            LyricsPosition.CENTER -> stringResource(R.string.center)
-                                            LyricsPosition.RIGHT -> stringResource(R.string.right)
-                                        },
-                                    )
-                                },
-                                onClick = { showLyricsPositionDialog = true },
-                            ),
-                        )
-                        add(
-                            Material3SettingsItem(
-                                icon = painterResource(R.drawable.lyrics),
-                                title = { Text(stringResource(R.string.lyrics_click_change)) },
-                                trailingContent = {
-                                    Switch(
-                                        checked = lyricsClick,
-                                        onCheckedChange = onLyricsClickChange,
-                                        thumbContent = {
-                                            Icon(
-                                                painter =
-                                                    painterResource(
-                                                        id = if (lyricsClick) R.drawable.check else R.drawable.close,
-                                                    ),
-                                                contentDescription = null,
-                                                modifier = Modifier.size(SwitchDefaults.IconSize),
-                                            )
-                                        },
-                                    )
-                                },
-                                onClick = { onLyricsClickChange(!lyricsClick) },
-                            ),
-                        )
-                        add(
-                            Material3SettingsItem(
-                                icon = painterResource(R.drawable.lyrics),
-                                title = { Text(stringResource(R.string.lyrics_auto_scroll)) },
-                                trailingContent = {
-                                    Switch(
-                                        checked = lyricsScroll,
-                                        onCheckedChange = onLyricsScrollChange,
-                                        thumbContent = {
-                                            Icon(
-                                                painter =
-                                                    painterResource(
-                                                        id = if (lyricsScroll) R.drawable.check else R.drawable.close,
-                                                    ),
-                                                contentDescription = null,
-                                                modifier = Modifier.size(SwitchDefaults.IconSize),
-                                            )
-                                        },
-                                    )
-                                },
-                                onClick = { onLyricsScrollChange(!lyricsScroll) },
-                            ),
-                        )
-                    },
-            )
-            Spacer(modifier = Modifier.height(16.dp))
-        }
+                        onClick = { showLyricsPositionDialog = true },
+                    ),
+                    switchItem(
+                        icon = R.drawable.lyrics,
+                        title = stringResource(R.string.lyrics_click_change),
+                        checked = lyricsClick,
+                        onCheckedChange = onLyricsClickChange,
+                    ),
+                    switchItem(
+                        icon = R.drawable.lyrics,
+                        title = stringResource(R.string.lyrics_auto_scroll),
+                        checked = lyricsScroll,
+                        onCheckedChange = onLyricsScrollChange,
+                    ),
+                ),
+        )
     }
 }

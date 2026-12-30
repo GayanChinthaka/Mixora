@@ -93,9 +93,6 @@ import com.pokerlanka.mixora.LocalPlayerConnection
 import com.pokerlanka.mixora.R
 import com.pokerlanka.mixora.constants.AppBarHeight
 import com.pokerlanka.mixora.constants.HideExplicitKey
-import com.pokerlanka.mixora.constants.ShowArtistDescriptionKey
-import com.pokerlanka.mixora.constants.ShowArtistSubscriberCountKey
-import com.pokerlanka.mixora.constants.ShowMonthlyListenersKey
 import com.pokerlanka.mixora.extensions.toMediaItem
 import com.pokerlanka.mixora.models.toMediaMetadata
 import com.pokerlanka.mixora.playback.queues.ListQueue
@@ -150,9 +147,6 @@ fun ArtistScreen(
     val libraryAlbums by viewModel.libraryAlbums.collectAsStateWithLifecycle()
     val isChannelSubscribed by viewModel.isChannelSubscribed.collectAsStateWithLifecycle()
     val hideExplicit by rememberPreference(key = HideExplicitKey, defaultValue = false)
-    val showArtistDescription by rememberPreference(key = ShowArtistDescriptionKey, defaultValue = true)
-    val showArtistSubscriberCount by rememberPreference(key = ShowArtistSubscriberCountKey, defaultValue = true)
-    val showMonthlyListeners by rememberPreference(key = ShowMonthlyListenersKey, defaultValue = true)
 
     val lazyListState = rememberLazyListState()
     val snackbarHostState = remember { SnackbarHostState() }
@@ -443,16 +437,13 @@ fun ArtistScreen(
                 }
 
                 // About Artist Section
-                if (!showLocal && (showArtistDescription || showArtistSubscriberCount || showMonthlyListeners)) {
+                if (!showLocal) {
                     val description = artistPage?.description
                     val descriptionRuns = artistPage?.descriptionRuns
                     val subscriberCount = artistPage?.subscriberCountText
                     val monthlyListeners = artistPage?.monthlyListenerCount
 
-                    if ((showArtistDescription && !description.isNullOrEmpty()) ||
-                        (showArtistSubscriberCount && !subscriberCount.isNullOrEmpty()) ||
-                        (showMonthlyListeners && !monthlyListeners.isNullOrEmpty())
-                    ) {
+                    if (!description.isNullOrEmpty() || !subscriberCount.isNullOrEmpty() || !monthlyListeners.isNullOrEmpty()) {
                         item(key = "about_artist") {
                             Column(
                                 modifier =
@@ -462,7 +453,7 @@ fun ArtistScreen(
                                         .padding(bottom = 16.dp)
                                         .animateItem(),
                             ) {
-                                if (showArtistDescription && (!description.isNullOrEmpty() || !descriptionRuns.isNullOrEmpty())) {
+                                if (!description.isNullOrEmpty() || !descriptionRuns.isNullOrEmpty()) {
                                     Text(
                                         text = stringResource(R.string.about_artist),
                                         style = MaterialTheme.typography.titleMedium,
@@ -471,7 +462,7 @@ fun ArtistScreen(
                                     )
                                 }
 
-                                if (showArtistSubscriberCount && !subscriberCount.isNullOrEmpty()) {
+                                if (!subscriberCount.isNullOrEmpty()) {
                                     Text(
                                         text = subscriberCount,
                                         style = MaterialTheme.typography.bodyMedium,
@@ -480,7 +471,7 @@ fun ArtistScreen(
                                     )
                                 }
 
-                                if (showMonthlyListeners && !monthlyListeners.isNullOrEmpty()) {
+                                if (!monthlyListeners.isNullOrEmpty()) {
                                     Text(
                                         text = monthlyListeners,
                                         style = MaterialTheme.typography.bodyMedium,
@@ -488,9 +479,7 @@ fun ArtistScreen(
                                         modifier =
                                             Modifier.padding(
                                                 bottom =
-                                                    if (showArtistDescription &&
-                                                        !description.isNullOrEmpty()
-                                                    ) {
+                                                    if (!description.isNullOrEmpty()) {
                                                         8.dp
                                                     } else {
                                                         0.dp
@@ -499,7 +488,7 @@ fun ArtistScreen(
                                     )
                                 }
 
-                                if (showArtistDescription && (!description.isNullOrEmpty() || !descriptionRuns.isNullOrEmpty())) {
+                                if (!description.isNullOrEmpty() || !descriptionRuns.isNullOrEmpty()) {
                                     ExpandableText(
                                         text = description.orEmpty(),
                                         runs =

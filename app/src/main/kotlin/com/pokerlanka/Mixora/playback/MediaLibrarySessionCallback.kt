@@ -34,7 +34,6 @@ import com.pokerlanka.innertube.models.SongItem
 import com.pokerlanka.innertube.models.filterExplicit
 import com.pokerlanka.innertube.models.filterVideoSongs
 import com.pokerlanka.mixora.R
-import com.pokerlanka.mixora.constants.AndroidAutoSearchLocalLimitKey
 import com.pokerlanka.mixora.constants.HideExplicitKey
 import com.pokerlanka.mixora.constants.HideVideoSongsKey
 import com.pokerlanka.mixora.constants.MediaSessionConstants
@@ -64,13 +63,16 @@ import kotlinx.coroutines.plus
 import javax.inject.Inject
 import com.pokerlanka.mixora.constants.AndroidAutoSectionsOrderKey
 import com.pokerlanka.mixora.constants.AndroidAutoYouTubePlaylistsKey
-import com.pokerlanka.mixora.constants.AutoRadioQueueKey
+import com.pokerlanka.mixora.constants.EndlessMusicKey
 import com.pokerlanka.mixora.playback.queues.ListQueue
 import com.pokerlanka.mixora.playback.queues.YouTubeQueue
 import com.pokerlanka.mixora.ui.screens.settings.AndroidAutoSection
 import com.pokerlanka.mixora.ui.screens.settings.deserializeSections
 import com.pokerlanka.mixora.ui.screens.settings.serializeSections
 import kotlinx.coroutines.withContext
+
+/** How many songs of the library a search in the car shows. */
+private const val LOCAL_SEARCH_LIMIT = 75
 
 class MediaLibrarySessionCallback
 @Inject
@@ -498,9 +500,7 @@ constructor(
 
             try {
                 val searchResults = mutableListOf<MediaItem>()
-                val limit = context.dataStore.get(AndroidAutoSearchLocalLimitKey, 75)
-
-                val allLocalSongs = database.searchSongsExtended(query, limit).first()
+                val allLocalSongs = database.searchSongsExtended(query, LOCAL_SEARCH_LIMIT).first()
                 allLocalSongs.forEach { song ->
                     searchResults.add(song.toMediaItem(
                         path = "${MusicService.SEARCH}/$query",
@@ -710,9 +710,7 @@ constructor(
                     }
 
                     val searchResults = mutableListOf<Song>()
-                    val limit = context.dataStore.get(AndroidAutoSearchLocalLimitKey, 75)
-
-                    val allLocalSongs = database.searchSongsExtended(searchQuery, limit).first()
+                    val allLocalSongs = database.searchSongsExtended(searchQuery, LOCAL_SEARCH_LIMIT).first()
                     searchResults.addAll(allLocalSongs)
                     if (!isVoiceSearch && songId.isNotBlank() && searchResults.indexOfFirst { it.id == songId } == -1) {
                         database.song(songId).first()?.let { searchResults.add(it) }
@@ -763,7 +761,7 @@ constructor(
                             searchResults.firstOrNull { it.id == songId }
                         }
 
-                    if(context.dataStore.get(AutoRadioQueueKey, true)) {
+                    if(context.dataStore.get(EndlessMusicKey, true)) {
                         val radioQueue = YouTubeQueue.radio(selectedSong?.toMediaMetadata() ?: return@future defaultResult)
                         val radioStatus = runCatching {
                             withContext(Dispatchers.IO) {
@@ -776,7 +774,7 @@ constructor(
 
                         if (radioStatus != null && radioStatus.items.isNotEmpty()) {
                             withContext(Dispatchers.Main) {
-                                service.adoptQueue(radioQueue, radioStatus.title, radioStatus.items.size) //Used to make the radio queue load more songs when near the end
+                                service.adoptQueue(radioQueue, radioStatus.title) //Used to make the radio queue load more songs when near the end
                             }
                             return@future MediaItemsWithStartPosition(
                                 radioStatus.items,

@@ -6,7 +6,6 @@
 
 package com.pokerlanka.mixora.ui.screens
 
-import android.app.Activity
 import androidx.compose.animation.AnimatedContentScope
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
@@ -42,30 +41,23 @@ import com.pokerlanka.mixora.ui.screens.recognition.RecognitionHistoryScreen
 import com.pokerlanka.mixora.ui.screens.recognition.RecognitionScreen
 import com.pokerlanka.mixora.ui.screens.search.OnlineSearchResult
 import com.pokerlanka.mixora.ui.screens.search.SearchScreen
-import com.pokerlanka.mixora.ui.screens.settings.AboutScreen
 import com.pokerlanka.mixora.ui.screens.settings.AccountSettings
 import com.pokerlanka.mixora.ui.screens.settings.AiIntegrationSettings
 import com.pokerlanka.mixora.ui.screens.settings.AndroidAutoSettings
 import com.pokerlanka.mixora.ui.screens.settings.AppearanceSettings
 import com.pokerlanka.mixora.ui.screens.settings.BackupAndRestore
-import com.pokerlanka.mixora.ui.screens.settings.ContentSettings
-import com.pokerlanka.mixora.ui.screens.settings.GestureSettings
 import com.pokerlanka.mixora.ui.screens.settings.LyricsSettings
+import com.pokerlanka.mixora.ui.screens.settings.MusicSettings
 import com.pokerlanka.mixora.ui.screens.settings.PalettePickerScreen
 import com.pokerlanka.mixora.ui.screens.settings.PlayerSettings
-import com.pokerlanka.mixora.ui.screens.settings.PrivacySettings
 import com.pokerlanka.mixora.ui.screens.settings.SettingsScreen
 import com.pokerlanka.mixora.ui.screens.settings.StorageSettings
-import com.pokerlanka.mixora.ui.screens.settings.StreamSourcesSettings
-import com.pokerlanka.mixora.ui.screens.settings.ThemeScreen
 import com.pokerlanka.mixora.ui.screens.settings.UpdateScreen
 
 @OptIn(ExperimentalMaterial3Api::class)
 fun NavGraphBuilder.navigationBuilder(
     navController: NavHostController,
     scrollBehavior: TopAppBarScrollBehavior,
-    latestVersionName: String,
-    activity: Activity,
     snackbarHostState: SnackbarHostState,
 ) {
     page(Screens.Home.route) {
@@ -306,55 +298,31 @@ fun NavGraphBuilder.navigationBuilder(
     }
 
     page("settings") {
-        SettingsScreen(navController, latestVersionName)
+        SettingsScreen(navController)
     }
 
     page("settings/appearance") {
-        AppearanceSettings(navController, activity, snackbarHostState)
-    }
-
-    page("settings/appearance/theme") {
-        ThemeScreen(navController)
+        AppearanceSettings(navController)
     }
 
     page("settings/appearance/palette_picker") {
         PalettePickerScreen(navController)
     }
 
-    page("settings/appearance/skin") {
-        PalettePickerScreen(navController)
-    }
-
-    page("settings/content") {
-        ContentSettings(navController)
+    page("settings/music") {
+        MusicSettings(navController)
     }
 
     page("settings/player") {
         PlayerSettings(navController)
     }
 
-    page("settings/gestures") {
-        GestureSettings(navController)
-    }
-
-    page("settings/gesture") {
-        GestureSettings(navController)
-    }
-
     page("settings/lyrics") {
         LyricsSettings(navController)
     }
 
-    page("settings/stream_sources") {
-        StreamSourcesSettings(navController)
-    }
-
     page("settings/storage") {
         StorageSettings(navController)
-    }
-
-    page("settings/privacy") {
-        PrivacySettings(navController)
     }
 
     page("settings/backup_restore") {
@@ -367,16 +335,9 @@ fun NavGraphBuilder.navigationBuilder(
         )
     }
 
-
-    page("settings/about") {
-        AboutScreen(navController)
-    }
-
     page("settings/ai_integration") {
         AiIntegrationSettings(navController)
     }
-
-
 
     page("settings/updates") {
         UpdateScreen(navController)
