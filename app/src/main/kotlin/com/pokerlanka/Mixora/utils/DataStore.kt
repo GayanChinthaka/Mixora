@@ -14,9 +14,11 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.platform.LocalContext
 import androidx.datastore.core.DataStore
+import androidx.datastore.core.handlers.ReplaceFileCorruptionHandler
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.MutablePreferences
 import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.emptyPreferences
 import androidx.datastore.preferences.preferencesDataStore
 import com.pokerlanka.mixora.extensions.toEnum
 import kotlinx.coroutines.Dispatchers
@@ -43,8 +45,15 @@ val Context.dataStore: DataStore<Preferences>
             // deep sleep, causing IOException in FileStorageConnection.writeScope()
             // that crashes the process and triggers a soft reboot.
             File(filesDir, "datastore").mkdirs()
-            return preferencesDataStore(name = "settings")
-                .getValue(this, ::dataStore)
+            return preferencesDataStore(
+                name = "settings",
+                // A damaged file would otherwise crash the app on every start.
+                corruptionHandler =
+                    ReplaceFileCorruptionHandler { error ->
+                        Timber.e(error, "Settings file is damaged, starting with default settings")
+                        emptyPreferences()
+                    },
+            ).getValue(this, ::dataStore)
                 .also { dataStoreInstance = it }
         }
     }

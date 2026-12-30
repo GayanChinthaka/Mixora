@@ -57,9 +57,8 @@ data class ReleaseInfo(
 )
 
 object Updater {
-    private const val GITHUB_REPO_PRIMARY = "GayanChinthaka/Mixora"
-    private const val GITHUB_REPO_SECONDARY = "MixoraGroup/Mixora"
-    const val GITHUB_RELEASES_URL = "https://github.com/$GITHUB_REPO_PRIMARY/releases"
+    private const val GITHUB_REPO = "GayanChinthaka/Mixora"
+    const val GITHUB_RELEASES_URL = "https://github.com/$GITHUB_REPO/releases"
     private const val UPDATE_NOTIFICATION_ID = 2026
 
     private val httpClient = OkHttpClient.Builder()
@@ -116,57 +115,54 @@ object Updater {
     }
 
     suspend fun getLatestRelease(): Result<ReleaseInfo> = withContext(Dispatchers.IO) {
-        val repos = listOf(GITHUB_REPO_PRIMARY, GITHUB_REPO_SECONDARY)
         var lastException: Exception? = null
 
-        for (repo in repos) {
-            try {
-                val request = Request.Builder()
-                    .url("https://api.github.com/repos/$repo/releases/latest")
-                    .header("Accept", "application/vnd.github+json")
-                    .header("User-Agent", "Mixora-App")
-                    .build()
+        try {
+            val request = Request.Builder()
+                .url("https://api.github.com/repos/$GITHUB_REPO/releases/latest")
+                .header("Accept", "application/vnd.github+json")
+                .header("User-Agent", "Mixora-App")
+                .build()
 
-                httpClient.newCall(request).execute().use { response ->
-                    if (response.isSuccessful) {
-                        val body = response.body.string()
-                        if (!body.isNullOrBlank()) {
-                            val json = JSONObject(body)
-                            val tagName = json.optString("tag_name")
-                            val name = json.optString("name", tagName)
-                            val releaseBody = json.optString("body")
-                            val publishedAt = json.optString("published_at")
-                            val htmlUrl = json.optString("html_url", GITHUB_RELEASES_URL)
+            httpClient.newCall(request).execute().use { response ->
+                if (response.isSuccessful) {
+                    val body = response.body.string()
+                    if (!body.isNullOrBlank()) {
+                        val json = JSONObject(body)
+                        val tagName = json.optString("tag_name")
+                        val name = json.optString("name", tagName)
+                        val releaseBody = json.optString("body")
+                        val publishedAt = json.optString("published_at")
+                        val htmlUrl = json.optString("html_url", GITHUB_RELEASES_URL)
 
-                            var apkDownloadUrl: String? = null
-                            val assets = json.optJSONArray("assets")
-                            if (assets != null) {
-                                for (i in 0 until assets.length()) {
-                                    val asset = assets.getJSONObject(i)
-                                    val assetName = asset.optString("name")
-                                    if (assetName.endsWith(".apk", ignoreCase = true)) {
-                                        apkDownloadUrl = asset.optString("browser_download_url")
-                                        break
-                                    }
+                        var apkDownloadUrl: String? = null
+                        val assets = json.optJSONArray("assets")
+                        if (assets != null) {
+                            for (i in 0 until assets.length()) {
+                                val asset = assets.getJSONObject(i)
+                                val assetName = asset.optString("name")
+                                if (assetName.endsWith(".apk", ignoreCase = true)) {
+                                    apkDownloadUrl = asset.optString("browser_download_url")
+                                    break
                                 }
                             }
-
-                            return@withContext Result.success(
-                                ReleaseInfo(
-                                    tagName = tagName,
-                                    name = name,
-                                    body = releaseBody,
-                                    publishedAt = publishedAt,
-                                    htmlUrl = htmlUrl,
-                                    downloadUrl = apkDownloadUrl ?: htmlUrl
-                                )
-                            )
                         }
+
+                        return@withContext Result.success(
+                            ReleaseInfo(
+                                tagName = tagName,
+                                name = name,
+                                body = releaseBody,
+                                publishedAt = publishedAt,
+                                htmlUrl = htmlUrl,
+                                downloadUrl = apkDownloadUrl ?: htmlUrl
+                            )
+                        )
                     }
                 }
-            } catch (e: Exception) {
-                lastException = e
             }
+        } catch (e: Exception) {
+            lastException = e
         }
 
         Result.failure(lastException ?: Exception("Could not fetch latest release"))
@@ -315,55 +311,52 @@ object Updater {
     }
 
     suspend fun getRecentCommits(limit: Int = 15): Result<List<GitCommit>> = withContext(Dispatchers.IO) {
-        val repos = listOf(GITHUB_REPO_PRIMARY, GITHUB_REPO_SECONDARY)
         var lastException: Exception? = null
 
-        for (repo in repos) {
-            try {
-                val request = Request.Builder()
-                    .url("https://api.github.com/repos/$repo/commits?per_page=$limit")
-                    .header("Accept", "application/vnd.github+json")
-                    .header("User-Agent", "Mixora-App")
-                    .build()
+        try {
+            val request = Request.Builder()
+                .url("https://api.github.com/repos/$GITHUB_REPO/commits?per_page=$limit")
+                .header("Accept", "application/vnd.github+json")
+                .header("User-Agent", "Mixora-App")
+                .build()
 
-                httpClient.newCall(request).execute().use { response ->
-                    if (response.isSuccessful) {
-                        val body = response.body.string()
-                        if (!body.isNullOrBlank()) {
-                            val jsonArray = JSONArray(body)
-                            val commits = mutableListOf<GitCommit>()
+            httpClient.newCall(request).execute().use { response ->
+                if (response.isSuccessful) {
+                    val body = response.body.string()
+                    if (!body.isNullOrBlank()) {
+                        val jsonArray = JSONArray(body)
+                        val commits = mutableListOf<GitCommit>()
 
-                            for (i in 0 until jsonArray.length()) {
-                                val item = jsonArray.getJSONObject(i)
-                                val sha = item.optString("sha").take(7)
-                                val htmlUrl = item.optString("html_url")
-                                val commitObj = item.optJSONObject("commit")
-                                val message = commitObj?.optString("message")?.lines()?.firstOrNull() ?: ""
-                                val authorObj = commitObj?.optJSONObject("author")
-                                val authorName = authorObj?.optString("name") ?: "Unknown"
-                                val date = authorObj?.optString("date") ?: ""
+                        for (i in 0 until jsonArray.length()) {
+                            val item = jsonArray.getJSONObject(i)
+                            val sha = item.optString("sha").take(7)
+                            val htmlUrl = item.optString("html_url")
+                            val commitObj = item.optJSONObject("commit")
+                            val message = commitObj?.optString("message")?.lines()?.firstOrNull() ?: ""
+                            val authorObj = commitObj?.optJSONObject("author")
+                            val authorName = authorObj?.optString("name") ?: "Unknown"
+                            val date = authorObj?.optString("date") ?: ""
 
-                                val authorUser = item.optJSONObject("author")
-                                val avatarUrl = authorUser?.optString("avatar_url")
+                            val authorUser = item.optJSONObject("author")
+                            val avatarUrl = authorUser?.optString("avatar_url")
 
-                                commits.add(
-                                    GitCommit(
-                                        sha = sha,
-                                        message = message,
-                                        author = authorName,
-                                        date = formatDate(date),
-                                        url = htmlUrl,
-                                        authorAvatarUrl = avatarUrl
-                                    )
+                            commits.add(
+                                GitCommit(
+                                    sha = sha,
+                                    message = message,
+                                    author = authorName,
+                                    date = formatDate(date),
+                                    url = htmlUrl,
+                                    authorAvatarUrl = avatarUrl
                                 )
-                            }
-                            return@withContext Result.success(commits)
+                            )
                         }
+                        return@withContext Result.success(commits)
                     }
                 }
-            } catch (e: Exception) {
-                lastException = e
             }
+        } catch (e: Exception) {
+            lastException = e
         }
 
         Result.failure(lastException ?: Exception("Could not fetch commits"))

@@ -502,12 +502,9 @@
 
     <!-- Restore confirmation dialog -->
     <string name="restore_confirm_title">Restore backup?</string>
-    <string name="restore_confirm_message">This will restore your app data from the selected backup</string>
-    <string name="restore_account_warning">The following account information will be restored and preserved:</string>
+    <string name="restore_confirm_message">This will restore your app data from the selected backup. The account and AI settings on this phone stay as they are.</string>
     <string name="restore">Restore</string>
     <string name="restore_database_incompatible">Cannot restore backup: database version incompatible. Your current data has been preserved.</string>
-    <string name="checking_previous_account">Checking for previous account…</string>
-    <string name="no_account_found">No account found</string>
 
     <!-- Upload songs -->
     <string name="upload_songs">Upload songs</string>

@@ -10,21 +10,23 @@ import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import android.widget.Toast
+import androidx.datastore.preferences.core.PreferenceDataStoreFactory
+import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.emptyPreferences
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import kotlinx.coroutines.launch
-import com.pokerlanka.innertube.utils.parseCookieString
-import com.pokerlanka.innertube.utils.sha1
 import com.pokerlanka.mixora.R
-import kotlinx.serialization.json.Json
-import kotlinx.serialization.json.jsonArray
-import kotlinx.serialization.json.jsonObject
-import kotlinx.serialization.json.jsonPrimitive
-import okhttp3.MediaType.Companion.toMediaType
-import okhttp3.OkHttpClient
-import okhttp3.Request
-import okhttp3.RequestBody.Companion.toRequestBody
+import com.pokerlanka.mixora.constants.AccountChannelHandleKey
+import com.pokerlanka.mixora.constants.AccountEmailKey
+import com.pokerlanka.mixora.constants.AccountNameKey
+import com.pokerlanka.mixora.constants.AiApiKeyKey
+import com.pokerlanka.mixora.constants.AiApiValidationStatusKey
+import com.pokerlanka.mixora.constants.AiCustomEndpointKey
+import com.pokerlanka.mixora.constants.AiCustomModelKey
+import com.pokerlanka.mixora.constants.AiProviderKey
+import com.pokerlanka.mixora.constants.AiSelectedModelKey
 import com.pokerlanka.mixora.constants.DataSyncIdKey
 import com.pokerlanka.mixora.constants.InnerTubeCookieKey
 import com.pokerlanka.mixora.constants.VisitorDataKey
@@ -41,9 +43,15 @@ import com.pokerlanka.mixora.playback.MusicService
 import com.pokerlanka.mixora.playback.MusicService.Companion.PERSISTENT_AUTOMIX_FILE
 import com.pokerlanka.mixora.playback.MusicService.Companion.PERSISTENT_PLAYER_STATE_FILE
 import com.pokerlanka.mixora.playback.MusicService.Companion.PERSISTENT_QUEUE_FILE
+import com.pokerlanka.mixora.utils.dataStore
 import com.pokerlanka.mixora.utils.reportException
 import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.job
 import kotlinx.coroutines.runBlocking
 import timber.log.Timber
 import java.io.File
@@ -51,14 +59,6 @@ import java.io.FileInputStream
 import java.io.FileOutputStream
 import java.util.zip.ZipEntry
 import javax.inject.Inject
-
-data class BackupPreviewInfo(
-    val hasAuthData: Boolean = false,
-    val accountName: String? = null,
-    val accountEmail: String? = null,
-    val accountImageUrl: String? = null,
-    val cookie: String? = null,
-)
 
 data class CsvImportState(
     val previewRows: List<List<String>> = emptyList(),
@@ -81,11 +81,15 @@ class BackupRestoreViewModel @Inject constructor(
         runCatching {
             context.applicationContext.contentResolver.openOutputStream(uri)?.use {
                 it.buffered().zipOutputStream().use { outputStream ->
-                    (context.filesDir / "datastore" / SETTINGS_FILENAME).inputStream().buffered()
-                        .use { inputStream ->
-                            outputStream.putNextEntry(ZipEntry(SETTINGS_FILENAME))
-                            inputStream.copyTo(outputStream)
-                        }
+                    val settings = File.createTempFile("backup", ".preferences_pb", context.cacheDir)
+                    try {
+                        (context.filesDir / "datastore" / SETTINGS_FILENAME).copyTo(settings, overwrite = true)
+                        runBlocking { replacePrivateSettings(settings, emptyPreferences()) }
+                        outputStream.putNextEntry(ZipEntry(SETTINGS_FILENAME))
+                        settings.inputStream().use { inputStream -> inputStream.copyTo(outputStream) }
+                    } finally {
+                        settings.delete()
+                    }
                     runBlocking(Dispatchers.IO) {
                         database.checkpoint()
                     }
@@ -120,15 +124,22 @@ class BackupRestoreViewModel @Inject constructor(
         }
     }
 
-    fun restore(context: Context, uri: Uri, clearAuthData: Boolean = false) {
+    fun restore(context: Context, uri: Uri) {
         // Run in viewModelScope to allow suspending
         viewModelScope.launch(Dispatchers.IO) {
             val restoreDbName = "restored_${InternalDatabase.DB_NAME}"
             val restoreDbPath = context.getDatabasePath(restoreDbName).absolutePath
-            val tempSettings = File(context.filesDir, "datastore/$SETTINGS_FILENAME.restore")
+            val tempSettings = File(context.cacheDir, "restore_${System.currentTimeMillis()}.preferences_pb")
+            val cleanUp = {
+                File(restoreDbPath).delete()
+                File("$restoreDbPath-wal").delete()
+                File("$restoreDbPath-shm").delete()
+                tempSettings.delete()
+            }
+            coroutineContext.job.invokeOnCompletion { cleanUp() }
 
             runCatching {
-                Timber.tag("RESTORE").i("Starting restore from URI: $uri, clearAuthData: $clearAuthData")
+                Timber.tag("RESTORE").i("Starting restore from URI: $uri")
 
                 val currentDbPath = database.openHelper.writableDatabase.path
                 if (currentDbPath == null) {
@@ -136,10 +147,7 @@ class BackupRestoreViewModel @Inject constructor(
                     return@launch
                 }
 
-                File(restoreDbPath).delete()
-                File("$restoreDbPath-wal").delete()
-                File("$restoreDbPath-shm").delete()
-                tempSettings.delete()
+                cleanUp()
 
                 var foundDb = false
                 var foundSettings = false
@@ -208,6 +216,12 @@ class BackupRestoreViewModel @Inject constructor(
                     }
                 }
 
+                // The login on this phone stays. This also fails here, before anything is replaced,
+                // when the settings in the backup are damaged.
+                if (foundSettings) {
+                    replacePrivateSettings(tempSettings, context.dataStore.data.first())
+                }
+
                 // === Proceed with restore ===
 
                 // 1. Stop service first — ensures no pending DB writes during swap
@@ -258,53 +272,8 @@ class BackupRestoreViewModel @Inject constructor(
 
                 if (dbSwapSucceeded) {
                     if (foundSettings) {
-                        // If auth data needs clearing, strip auth keys from the temp file
-                        // before copying to actualSettings. This avoids issues with
-                        // DataStore's in-memory cache being stale after a raw file swap.
-                        if (clearAuthData) {
-                            runCatching {
-                                // Open a temporary DataStore for the staged settings file
-                                // to remove auth keys before promoting it to the live path.
-                                val settingsBaseName = SETTINGS_FILENAME.removeSuffix(".preferences_pb")
-                                val stageSettings = File(
-                                    context.filesDir,
-                                    "datastore/${settingsBaseName}.stage.preferences_pb",
-                                )
-                                stageSettings.delete()
-                                tempSettings.copyTo(stageSettings, overwrite = true)
-
-                                val stageDataStore =
-                                    androidx.datastore.preferences.core.PreferenceDataStoreFactory.create {
-                                        stageSettings
-                                    }
-                                kotlinx.coroutines.runBlocking {
-                                    stageDataStore.edit { prefs ->
-                                        prefs.remove(InnerTubeCookieKey)
-                                        prefs.remove(VisitorDataKey)
-                                        prefs.remove(DataSyncIdKey)
-                                    }
-                                }
-
-                                val actualSettings = File(
-                                    context.filesDir,
-                                    "datastore/$SETTINGS_FILENAME",
-                                )
-                                stageSettings.copyTo(actualSettings, overwrite = true)
-                                stageSettings.delete()
-                            }.onFailure {
-                                Timber.tag("RESTORE").e(it, "Failed to clear auth from restored settings")
-                                kotlinx.coroutines.withContext(Dispatchers.Main) {
-                                    Toast.makeText(context, R.string.restore_failed, Toast.LENGTH_SHORT).show()
-                                }
-                                return@launch
-                            }
-                        } else {
-                            val actualSettings = File(
-                                context.filesDir,
-                                "datastore/$SETTINGS_FILENAME",
-                            )
-                            tempSettings.copyTo(actualSettings, overwrite = true)
-                        }
+                        val actualSettings = File(context.filesDir, "datastore/$SETTINGS_FILENAME")
+                        tempSettings.copyTo(actualSettings, overwrite = true)
                     }
 
                     context.filesDir.resolve(PERSISTENT_QUEUE_FILE).delete()
@@ -316,6 +285,7 @@ class BackupRestoreViewModel @Inject constructor(
                         addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK)
                     }
                     context.startActivity(intent)
+                    cleanUp()
                     Runtime.getRuntime().exit(0)
                 } else {
                     kotlinx.coroutines.withContext(Dispatchers.Main) {
@@ -329,173 +299,26 @@ class BackupRestoreViewModel @Inject constructor(
                     Toast.makeText(context, R.string.restore_failed, Toast.LENGTH_SHORT).show()
                 }
             }
-
-            File(restoreDbPath).delete()
-            File("$restoreDbPath-wal").delete()
-            File("$restoreDbPath-shm").delete()
-            tempSettings.delete()
         }
     }
 
-    fun previewBackup(context: Context, uri: Uri): BackupPreviewInfo {
-        return runCatching {
-            context.applicationContext.contentResolver.openInputStream(uri)?.use { raw ->
-                raw.zipInputStream().use { inputStream ->
-                    var entry = tryOrNull { inputStream.nextEntry }
-                    while (entry != null) {
-                        if (entry.name == SETTINGS_FILENAME) {
-                            val bytes = inputStream.readBytes()
-                            val content = bytes.decodeToString(throwOnInvalidSequence = false)
-
-                            // Check for auth data (SAPISID cookie indicates logged in)
-                            val hasAuthData = content.contains("SAPISID=")
-
-                            // Extract cookie string from backup
-                            val cookie = if (hasAuthData) {
-                                extractCookieFromPrefs(content)
-                            } else null
-
-                            val accountName = if (hasAuthData) {
-                                extractAccountNameFromPrefs(content) ?: "YouTube Account"
-                            } else null
-
-                            return BackupPreviewInfo(
-                                hasAuthData = hasAuthData,
-                                accountName = accountName,
-                                accountEmail = null,
-                                accountImageUrl = null,
-                                cookie = cookie,
-                            )
-                        }
-                        entry = tryOrNull { inputStream.nextEntry }
+    /**
+     * Sets the login and the AI connection in a settings file to those of [from], or takes them out
+     * where [from] has none.
+     */
+    private suspend fun replacePrivateSettings(file: File, from: Preferences) {
+        val job = Job()
+        try {
+            PreferenceDataStoreFactory
+                .create(scope = CoroutineScope(Dispatchers.IO + job)) { file }
+                .edit { settings ->
+                    PRIVATE_KEYS.forEach { key ->
+                        val value = from[key]
+                        if (value == null) settings.remove(key) else settings[key] = value
                     }
                 }
-            }
-            BackupPreviewInfo()
-        }.getOrElse {
-            Timber.tag("BACKUP_PREVIEW").e(it, "Failed to preview backup")
-            BackupPreviewInfo()
-        }
-    }
-
-    private fun extractAccountNameFromPrefs(content: String): String? {
-        val sessionPattern = Regex("""(?:SESSION_INDEX|sessionIndex|session)_?\s*["':]*\s*(\d+)""")
-        val index = sessionPattern.find(content)?.groupValues?.getOrNull(1)
-        return if (index != null) "Account #$index" else null
-    }
-
-    private fun extractCookieFromPrefs(content: String): String? {
-        // Find innerTubeCookie key and extract the cookie value.
-        // The proto format has the key followed by type markers and then the string value.
-        val keyMarker = "innerTubeCookie"
-        val keyIndex = content.indexOf(keyMarker)
-        if (keyIndex == -1) return null
-
-        val afterKey = content.substring(keyIndex + keyMarker.length)
-
-        // Cookie starts after some proto markers and contains semicolon-separated values.
-        // Look for the first cookie key pattern like "__Secure-" or "HSID=" etc.
-        val cookiePatterns = listOf("__Secure-", "HSID=", "SSID=", "SID=", "SAPISID=")
-        var cookieStart = -1
-        for (pattern in cookiePatterns) {
-            val idx = afterKey.indexOf(pattern)
-            if (idx != -1 && (cookieStart == -1 || idx < cookieStart)) {
-                cookieStart = idx
-            }
-        }
-        if (cookieStart == -1) return null
-
-        // Find the end of the cookie (next control character or next key).
-        val cookieContent = afterKey.substring(cookieStart)
-        val cookieEnd = cookieContent.indexOfFirst {
-            it.code < 32 && it != '\t' && it != '\n' && it != '\r'
-        }
-
-        val rawCookie = if (cookieEnd > 0) {
-            cookieContent.substring(0, cookieEnd)
-        } else {
-            cookieContent.take(5000) // Reasonable max length
-        }
-        // Remove any control characters (newlines, etc.) that are invalid in HTTP headers.
-        return rawCookie.replace(Regex("[\\x00-\\x1F\\x7F]"), "").trim()
-    }
-
-    suspend fun fetchAccountInfoFromBackup(cookie: String): BackupPreviewInfo? {
-        return runCatching {
-            // Parse cookie to get SAPISID for auth header
-            val cookieMap = parseCookieString(cookie)
-            val sapisid = cookieMap["SAPISID"] ?: return@runCatching null
-
-            // Generate SAPISIDHASH auth header
-            val origin = "https://music.youtube.com"
-            val currentTime = System.currentTimeMillis() / 1000
-            val sapisidHash = sha1("$currentTime $sapisid $origin")
-            val authHeader = "SAPISIDHASH ${currentTime}_$sapisidHash"
-
-            val client = OkHttpClient()
-            val requestBody = """{"context":{"client":{"clientName":"WEB_REMIX","clientVersion":"1.20240101.01.00"}}}"""
-                .toRequestBody("application/json".toMediaType())
-
-            val request = Request.Builder()
-                .url("https://music.youtube.com/youtubei/v1/account/account_menu?prettyPrint=false")
-                .post(requestBody)
-                .header("Cookie", cookie)
-                .header("Authorization", authHeader)
-                .header("Origin", origin)
-                .header("Referer", "$origin/")
-                .header("X-Origin", origin)
-                .header("User-Agent", "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36")
-                .build()
-
-            val response = client.newCall(request).execute()
-            val responseBody = response.body.string()
-
-            // Parse the JSON response
-            val json = Json { ignoreUnknownKeys = true }
-            val jsonResponse = json.parseToJsonElement(responseBody).jsonObject
-
-            // Navigate to activeAccountHeaderRenderer
-            val header = jsonResponse["actions"]
-                ?.jsonArray?.getOrNull(0)
-                ?.jsonObject?.get("openPopupAction")
-                ?.jsonObject?.get("popup")
-                ?.jsonObject?.get("multiPageMenuRenderer")
-                ?.jsonObject?.get("header")
-                ?.jsonObject?.get("activeAccountHeaderRenderer")
-                ?.jsonObject
-
-            if (header != null) {
-                val name = header["accountName"]
-                    ?.jsonObject?.get("runs")
-                    ?.jsonArray?.getOrNull(0)
-                    ?.jsonObject?.get("text")
-                    ?.jsonPrimitive?.content
-
-                val email = header["email"]
-                    ?.jsonObject?.get("runs")
-                    ?.jsonArray?.getOrNull(0)
-                    ?.jsonObject?.get("text")
-                    ?.jsonPrimitive?.content
-
-                val thumbnailUrl = header["accountPhoto"]
-                    ?.jsonObject?.get("thumbnails")
-                    ?.jsonArray?.getOrNull(0)
-                    ?.jsonObject?.get("url")
-                    ?.jsonPrimitive?.content
-
-                if (name != null) {
-                    BackupPreviewInfo(
-                        hasAuthData = true,
-                        accountName = name,
-                        accountEmail = email,
-                        accountImageUrl = thumbnailUrl,
-                        cookie = cookie,
-                    )
-                } else null
-            } else null
-        }.getOrElse {
-            Timber.tag("BACKUP_PREVIEW").e(it, "Failed to fetch account info from backup")
-            null
+        } finally {
+            job.cancelAndJoin()
         }
     }
 
@@ -649,5 +472,25 @@ class BackupRestoreViewModel @Inject constructor(
 
     companion object {
         const val SETTINGS_FILENAME = "settings.preferences_pb"
+
+        /**
+         * Settings that stay on the phone: never written to a backup, never taken from one. The AI
+         * settings go together, so that a backup cannot send the key on this phone to its own server.
+         */
+        private val PRIVATE_KEYS =
+            listOf(
+                InnerTubeCookieKey,
+                VisitorDataKey,
+                DataSyncIdKey,
+                AccountNameKey,
+                AccountEmailKey,
+                AccountChannelHandleKey,
+                AiProviderKey,
+                AiCustomEndpointKey,
+                AiApiKeyKey,
+                AiApiValidationStatusKey,
+                AiSelectedModelKey,
+                AiCustomModelKey,
+            )
     }
 }

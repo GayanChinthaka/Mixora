@@ -22,6 +22,10 @@
         <exclude
             domain="file"
             path="./datastore" />
+        <!-- Google's login cookies from the sign-in page. -->
+        <exclude
+            domain="root"
+            path="app_webview" />
     </cloud-backup>
     <device-transfer>
         <exclude

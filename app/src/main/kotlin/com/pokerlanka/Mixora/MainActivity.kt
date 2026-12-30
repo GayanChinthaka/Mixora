@@ -15,6 +15,7 @@ import android.content.Intent
 import android.content.ServiceConnection
 import android.content.pm.PackageManager
 import android.content.res.Configuration
+import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.os.IBinder
@@ -228,6 +229,9 @@ class MainActivity : ComponentActivity() {
         const val EXTRA_AUTO_START_RECOGNITION = "auto_start_recognition"
         const val EXTRA_WIDGET_TARGET_TYPE = "widget_target_type"
         const val EXTRA_WIDGET_TARGET_ID = "widget_target_id"
+
+        /** Shared text can hold other words around the link, or no link at all. */
+        private val WEB_LINK = Regex("""https?://\S+""", RegexOption.IGNORE_CASE)
     }
 
     @Inject
@@ -1260,8 +1264,8 @@ class MainActivity : ComponentActivity() {
     }
 
     private sealed class WidgetTargetRoute(val route: String) {
-        data class LocalPlaylist(val id: String) : WidgetTargetRoute("local_playlist/$id")
-        data class OnlinePlaylist(val id: String) : WidgetTargetRoute("online_playlist/$id")
+        data class LocalPlaylist(val id: String) : WidgetTargetRoute("local_playlist/${Uri.encode(id)}")
+        data class OnlinePlaylist(val id: String) : WidgetTargetRoute("online_playlist/${Uri.encode(id)}")
         data object LikedSongs : WidgetTargetRoute("auto_playlist/liked")
         data object DownloadedSongs : WidgetTargetRoute("auto_playlist/downloaded")
         data class TopSongs(val limit: String) : WidgetTargetRoute("top_playlist/$limit")
@@ -1307,9 +1311,14 @@ class MainActivity : ComponentActivity() {
         intent: Intent,
         navController: NavHostController,
     ) {
-        val uri = intent.data ?: intent.extras?.getString(Intent.EXTRA_TEXT)?.toUri() ?: return
+        val uri =
+            intent.data
+                ?: intent.extras?.getString(Intent.EXTRA_TEXT)?.let { WEB_LINK.find(it)?.value?.toUri() }
+                ?: return
         intent.data = null
         intent.removeExtra(Intent.EXTRA_TEXT)
+        // Links such as "vnd.youtube:id" have no path or query, and asking for one throws.
+        if (!uri.isHierarchical) return
         val coroutineScope = lifecycle.coroutineScope
 
         when (val path = uri.pathSegments.firstOrNull()) {
@@ -1333,19 +1342,19 @@ class MainActivity : ComponentActivity() {
                             }.onFailure { reportException(it) }
                     }
                 } else {
-                    navController.navigate("online_playlist/$playlistId")
+                    navController.navigate("online_playlist/${Uri.encode(playlistId)}")
                 }
             }
 
             "browse" -> {
                 uri.lastPathSegment?.let { browseId ->
-                    navController.navigate("album/$browseId")
+                    navController.navigate("album/${Uri.encode(browseId)}")
                 }
             }
 
             "channel", "c" -> {
                 uri.lastPathSegment?.let { artistId ->
-                    navController.navigate("artist/$artistId")
+                    navController.navigate("artist/${Uri.encode(artistId)}")
                 }
             }
 
