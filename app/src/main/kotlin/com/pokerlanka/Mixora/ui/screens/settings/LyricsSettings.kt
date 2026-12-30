@@ -40,6 +40,7 @@ import com.pokerlanka.mixora.constants.AiProvider
 import com.pokerlanka.mixora.constants.AiProviderKey
 import com.pokerlanka.mixora.constants.AiRomanizationEnabledKey
 import com.pokerlanka.mixora.constants.AiSelectedModelKey
+import com.pokerlanka.mixora.constants.DEFAULT_LYRICS_TEXT_SIZE
 import com.pokerlanka.mixora.constants.EnableLrcLibKey
 import com.pokerlanka.mixora.constants.EnablePaxsenixKey
 import com.pokerlanka.mixora.constants.EnableDuckDuckGoKey
@@ -108,7 +109,7 @@ fun LyricsSettings(
             aiModel.isNotBlank() &&
             (aiProvider != AiProvider.CUSTOM || aiCustomEndpoint.isNotBlank())
     var showRomanizationSetupDialog by rememberSaveable { mutableStateOf(false) }
-    val (lyricsTextSize, onLyricsTextSizeChange) = rememberPreference(LyricsTextSizeKey, defaultValue = 36f)
+    val (lyricsTextSize, onLyricsTextSizeChange) = rememberPreference(LyricsTextSizeKey, defaultValue = DEFAULT_LYRICS_TEXT_SIZE)
 
     var showLyricsTextSizeDialog by remember { mutableStateOf(false) }
     var showLyricsPositionDialog by remember { mutableStateOf(false) }
@@ -274,7 +275,7 @@ fun LyricsSettings(
             buttons = {
                 TextButton(
                     onClick = {
-                        tempTextSize = 36f
+                        tempTextSize = DEFAULT_LYRICS_TEXT_SIZE
                     },
                 ) {
                     Text(stringResource(R.string.reset))

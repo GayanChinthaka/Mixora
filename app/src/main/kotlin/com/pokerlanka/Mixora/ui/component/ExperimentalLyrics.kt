@@ -82,6 +82,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.ui.draw.clip
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
+import com.pokerlanka.mixora.constants.DEFAULT_LYRICS_TEXT_SIZE
 import dagger.hilt.android.EntryPointAccessors
 import com.pokerlanka.mixora.di.LyricsHelperEntryPoint
 import com.pokerlanka.mixora.LocalDatabase
@@ -150,7 +151,7 @@ fun ExperimentalLyrics(
     // These three were previously ignored here: text size and spacing were hardcoded at the
     // LyricsLine call and auto-scroll could not be turned off. Defaults match what this view
     // already rendered (36sp / 1.3) so honouring the settings does not change existing looks.
-    val lyricsTextSize by rememberPreference(LyricsTextSizeKey, 36f)
+    val lyricsTextSize by rememberPreference(LyricsTextSizeKey, DEFAULT_LYRICS_TEXT_SIZE)
     val scrollLyrics by rememberPreference(LyricsScrollKey, true)
     
     val scope = rememberCoroutineScope()

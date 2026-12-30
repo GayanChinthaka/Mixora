@@ -285,6 +285,7 @@ val LyricsClickKey = booleanPreferencesKey("lyricsClick")
 val LyricsScrollKey = booleanPreferencesKey("lyricsScrollKey")
 
 val LyricsTextSizeKey = floatPreferencesKey("lyricsTextSize")
+const val DEFAULT_LYRICS_TEXT_SIZE = 28f
 val LyricsBackgroundStyleKey = stringPreferencesKey("lyricsBackgroundStyle")
 
 /**
