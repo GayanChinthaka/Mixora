@@ -88,6 +88,7 @@ fun QueueMenu(
     playerBottomSheetState: BottomSheetState,
     onShowDetailsDialog: () -> Unit,
     onDismiss: () -> Unit,
+    onSelect: (() -> Unit)? = null,
 ) {
     mediaMetadata ?: return
     val navController = LocalNavController.current
@@ -340,7 +341,7 @@ fun QueueMenu(
         // Play next / Add to queue
         item {
             Material3MenuGroup(
-                items = listOf(
+                items = listOfNotNull(
                     Material3MenuItemData(
                         title = { Text(text = stringResource(R.string.play_next)) },
                         description = { Text(text = stringResource(R.string.play_next_desc)) },
@@ -376,7 +377,23 @@ fun QueueMenu(
                                 playerConnection.addToQueue(mediaMetadata.toMediaItem())
                             }
                         }
-                    )
+                    ),
+                    onSelect?.let {
+                        Material3MenuItemData(
+                            title = { Text(text = stringResource(R.string.select_songs)) },
+                            description = { Text(text = stringResource(R.string.select_songs_desc)) },
+                            icon = {
+                                Icon(
+                                    painter = painterResource(R.drawable.select_all),
+                                    contentDescription = null,
+                                )
+                            },
+                            onClick = {
+                                onDismiss()
+                                it()
+                            }
+                        )
+                    }
                 )
             )
         }

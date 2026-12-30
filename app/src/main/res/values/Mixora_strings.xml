@@ -673,4 +673,15 @@
     <string name="casting">Casting</string>
     <string name="failed_preview_csv">Failed to preview CSV file</string>
     <string name="no_songs_found_csv">No songs found. Invalid file, or perhaps no song matches were found.</string>
+
+    <!-- Queue page -->
+    <string name="playing_from">Playing from</string>
+    <string name="up_next">Up next</string>
+    <string name="endless_on">Endless on</string>
+    <string name="endless_off">Endless off</string>
+    <string name="remove_from_queue">Remove from queue</string>
+    <string name="removed_from_queue">Removed \"%s\" from the queue</string>
+    <string name="drag_to_move">Drag to move</string>
+    <string name="select_songs">Select songs</string>
+    <string name="select_songs_desc">Choose several songs from the queue</string>
 </resources>

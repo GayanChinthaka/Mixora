@@ -14,6 +14,8 @@ import androidx.media3.common.Player.REPEAT_MODE_OFF
 import androidx.media3.common.Player.REPEAT_MODE_ONE
 import androidx.media3.common.Timeline
 import androidx.media3.common.TrackSelectionParameters
+import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.exoplayer.source.ShuffleOrder.DefaultShuffleOrder
 import com.pokerlanka.mixora.models.MediaMetadata
 import java.util.ArrayDeque
 
@@ -124,4 +126,48 @@ fun Player.setOffloadEnabled(enabled: Boolean) {
                 )
                 .build()
         ).build()
+}
+
+/** What [removeFromQueue] took out, with all that is needed to put it back in place. */
+class QueueRemoval(
+    val songs: List<Pair<Int, MediaItem>>,
+    val playOrder: IntArray,
+    val songsLeft: Int,
+)
+
+/** Removes the songs at [indices] (player indices, not positions in a shuffled list). */
+fun ExoPlayer.removeFromQueue(indices: Collection<Int>): QueueRemoval {
+    val playOrder = getQueueWindows().map { it.firstPeriodIndex }.toIntArray()
+    val sorted = indices.filter { it in 0 until mediaItemCount }.distinct().sorted()
+    val songs = sorted.map { it to getMediaItemAt(it) }
+
+    // From the end, a run at a time, so that the indices still to come stay right.
+    var end = sorted.lastIndex
+    while (end >= 0) {
+        var start = end
+        while (start > 0 && sorted[start - 1] == sorted[start] - 1) start--
+        removeMediaItems(sorted[start], sorted[end] + 1)
+        end = start - 1
+    }
+    return QueueRemoval(songs, playOrder, mediaItemCount)
+}
+
+/** Undoes [removeFromQueue]. If the queue has changed since, the songs go to its end instead. */
+fun ExoPlayer.restoreToQueue(removal: QueueRemoval) {
+    if (removal.songs.isEmpty()) return
+    if (mediaItemCount != removal.songsLeft) {
+        addMediaItems(removal.songs.map { it.second })
+        return
+    }
+
+    var start = 0
+    while (start < removal.songs.size) {
+        var end = start
+        while (end < removal.songs.lastIndex && removal.songs[end + 1].first == removal.songs[end].first + 1) end++
+        addMediaItems(removal.songs[start].first, removal.songs.subList(start, end + 1).map { it.second })
+        start = end + 1
+    }
+    if (shuffleModeEnabled && removal.playOrder.size == mediaItemCount) {
+        setShuffleOrder(DefaultShuffleOrder(removal.playOrder, System.currentTimeMillis()))
+    }
 }

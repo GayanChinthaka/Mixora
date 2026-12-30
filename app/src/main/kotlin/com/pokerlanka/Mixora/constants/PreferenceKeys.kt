@@ -174,7 +174,6 @@ val PlaylistEditLockKey = booleanPreferencesKey("playlistEditLock")
 val QuickPicksKey = stringPreferencesKey("discover")
 val LyricsProviderOrderKey = stringPreferencesKey("lyricsProviderOrder")
 val NotFoundLyricsCleanupDoneKey = booleanPreferencesKey("notFoundLyricsCleanupDone")
-val QueueEditLockKey = booleanPreferencesKey("queueEditLock")
 val RandomizeHomeOrderKey = booleanPreferencesKey("randomizeHomeOrder")
 
 val ShowLikedPlaylistKey = booleanPreferencesKey("show_liked_playlist")

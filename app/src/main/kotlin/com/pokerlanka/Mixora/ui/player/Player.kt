@@ -437,13 +437,6 @@ fun BottomSheetPlayer(
         }
     }
 
-    val themeOnBackgroundColor =
-        when (playerBackground) {
-            PlayerBackgroundStyle.DEFAULT -> MaterialTheme.colorScheme.secondary
-            PlayerBackgroundStyle.GRADIENT,
-            PlayerBackgroundStyle.BLUR -> MaterialTheme.colorScheme.onSurface
-        }
-    val onBackgroundColor = if (isLyricsThumbnailBg) Color.White else themeOnBackgroundColor
     val useBlackBackground =
         remember(isSystemInDarkTheme, darkTheme, pureBlack) {
             val useDarkTheme =
@@ -1969,17 +1962,9 @@ fun BottomSheetPlayer(
         Queue(
             state = queueSheetState,
             playerBottomSheetState = state,
-            background =
-                if (useBlackBackground) {
-                    Color.Black
-                } else {
-                    MaterialTheme.colorScheme.surfaceContainer
-                },
-            onBackgroundColor = onBackgroundColor,
             TextBackgroundColor = TextBackgroundColor,
             textButtonColor = textButtonColor,
             iconButtonColor = iconButtonColor,
-            pureBlack = pureBlack,
             showInlineLyrics = showInlineLyrics,
             playerBackground = if (isLyricsThumbnailBg) PlayerBackgroundStyle.BLUR else playerBackground,
             onToggleLyrics = {
